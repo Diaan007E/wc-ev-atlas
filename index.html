@@ -1,0 +1,959 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>WC EV &amp; Wild Card Atlas</title>
+<meta name="claude:search" content="An interactive day-trip planner map of the Western Cape for an electric car, with core trip days, extra activities, date ideas, museums, tastings and fast chargers plotted on a map that shows satellite imagery or a painted natural-colour terrain view. Two people share one live plan: they tick off stops, star extras into a shared budget, plan dates, estimate charging cost and build custom loops. Looks like a dark road atlas with a slide-up planning panel.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,700&family=JetBrains+Mono:wght@600;800&family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a trusty glovebox atlas for two people on a budget, practical and warm.
+   IDEA: an old road atlas at night, coastline and routes in gold, a slide-up planning sheet.
+   PICTURE: the hand-drawn Western Cape itself, with routes and pins.
+   COLOUR/TYPE: ocean ink, pine land, gold accent; Fraunces titles, Jakarta body, Mono numbers.
+   LAYOUT: map fills screen; bottom sheet on phones, right panel on desktop. */
+:root{--ocean:#081013;--land:#15241f;--land2:#1b2e28;--road:#3c4f48;--gold:#E0B454;--ink:#F5F1E6;--mut:#9fb0aa;--card:rgba(255,255,255,.05);--line:rgba(224,180,84,.22);--glass:rgba(11,19,23,.94);--ok:#34d399;--bad:#fb7185;--sky:#38bdf8;--pink:#f472b6}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--ocean);color:var(--ink);font:15px/1.45 'Plus Jakarta Sans',system-ui,sans-serif}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none}
+.mono{font-family:'JetBrains Mono',monospace}
+.serif{font-family:Fraunces,Georgia,serif}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+#map{position:fixed;inset:0;touch-action:none;overflow:hidden;cursor:grab}
+#map.drag{cursor:grabbing}
+#svg{position:absolute;inset:0;width:100%;height:100%}
+#pins{position:absolute;inset:0;pointer-events:none}
+.pin{position:absolute;transform:translate(-50%,-50%);pointer-events:auto;display:flex;align-items:center;justify-content:center;font-weight:800;color:#fff;border:2px solid #fff;box-shadow:0 3px 10px rgba(0,0,0,.6);transition:opacity .2s}
+.pin:hover{z-index:50;filter:brightness(1.15)}
+.p-core{width:28px;height:28px;border-radius:50%;font-size:11px}
+.p-x{width:25px;height:25px;border-radius:8px;font-size:12px}
+.p-ev{width:20px;height:20px;border-radius:5px;transform:translate(-50%,-50%) rotate(45deg);font-size:10px}
+.p-ev span{transform:rotate(-45deg)}
+.p-home{width:36px;height:36px;border-radius:50%;background:linear-gradient(135deg,#E0B454,#b45309);font-size:16px;box-shadow:0 0 0 5px rgba(224,180,84,.3),0 4px 14px #000;z-index:40}
+.far .p-x{transform:translate(-50%,-50%) scale(.74)}.far .p-ev{transform:translate(-50%,-50%) rotate(45deg) scale(.7)}.far .p-core{transform:translate(-50%,-50%) scale(.9)}
+.p-dim{opacity:.25;filter:grayscale(.7)}
+.badge{position:absolute;top:-7px;right:-7px;width:17px;height:17px;border-radius:50%;background:#10b981;color:#022c22;font-size:10px;font-weight:900;display:flex;align-items:center;justify-content:center;border:2px solid #fff}
+.star{position:absolute;bottom:-7px;right:-7px;font-size:12px;color:var(--gold);text-shadow:0 0 3px #000}
+.wcd{position:absolute;bottom:-4px;left:-4px;width:11px;height:11px;border-radius:50%;background:var(--gold);border:1.5px solid var(--ocean)}
+.town{position:absolute;transform:translate(-50%,-50%);font-size:10.5px;font-weight:700;color:#7f938c;letter-spacing:.02em;white-space:nowrap;text-shadow:0 1px 2px #000;pointer-events:none}
+#zoom{position:fixed;left:12px;bottom:calc(var(--sheetH,140px) + 12px);z-index:30;display:flex;flex-direction:column;gap:6px;transition:bottom .3s}
+#zoom button{width:40px;height:40px;border-radius:12px;background:var(--glass);border:1px solid var(--line);font-size:18px;font-weight:800}
+@media(min-width:900px){#zoom{bottom:16px}}
+</style>
+<div id="map"><svg id="svg"><g id="world"></g></svg><div id="pins"></div></div>
+<div id="attr">Imagery © Esri, Maxar, Earthstar Geographics</div>
+<div id="zoom"><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button><button id="zfit" aria-label="Fit map" style="font-size:13px">Fit</button></div>
+
+<style>
+#top{position:fixed;top:10px;left:10px;right:10px;z-index:35;display:flex;flex-direction:column;gap:8px;pointer-events:none}
+#top>*{pointer-events:auto}
+.glass{background:var(--glass);border:1px solid var(--line);box-shadow:0 12px 32px rgba(0,0,0,.55);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+.bar{display:flex;gap:8px;align-items:center}
+.brand{border-radius:14px;padding:6px 10px;line-height:1.1;flex:none}
+.brand b{font-family:Fraunces,serif;font-size:14px}
+.brand div{font-size:10px;color:var(--gold);font-family:'JetBrains Mono',monospace;font-weight:800}
+.search{flex:1;position:relative}
+.search input{width:100%;height:44px;border-radius:14px;padding:0 12px;font-size:16px;background:var(--glass);border:1px solid var(--line);outline:none}
+.search input:focus{border-color:var(--gold)}
+#sres{position:absolute;top:48px;left:0;right:0;max-height:55vh;overflow:auto;border-radius:14px;padding:6px;display:none}
+#sres button{display:flex;justify-content:space-between;width:100%;padding:10px;border-radius:10px;text-align:left;gap:8px;font-size:13px}
+#sres button:hover{background:rgba(255,255,255,.07)}
+#sres small{color:var(--mut);flex:none}
+.iconbtn{width:44px;height:44px;border-radius:14px;flex:none;font-size:17px}
+#layers{display:none;border-radius:14px;padding:10px;gap:8px;flex-direction:column;max-width:560px}
+#layers.on{display:flex}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{min-height:34px;padding:6px 11px;border-radius:11px;font-size:12px;font-weight:800;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);color:var(--mut)}
+.chip.on{background:var(--gold);color:#111;border-color:var(--gold)}
+.lbl{font-size:10.5px;font-weight:800;color:var(--gold);text-transform:uppercase;letter-spacing:.06em}
+@media(min-width:900px){#top{right:460px;max-width:640px}}
+</style>
+<div id="top">
+  <div class="bar">
+    <div class="brand glass"><span class="logo"><svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor"><path d="M13 2 3 14h8l-1 8 10-12h-8l1-8z"/></svg></span><span><b>WC EV Atlas</b><small id="miniBudget">R0 / R4,000</small></span></div>
+    <div class="search"><input id="q" type="search" placeholder="Search stops, chargers, date ideas…" autocomplete="off"><div id="sres" class="glass"></div></div>
+    <button class="iconbtn glass" id="layBtn" aria-label="Map style, layers and filters"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="m12 2 10 5-10 5L2 7l10-5z"/><path d="m2 17 10 5 10-5M2 12l10 5 10-5"/></svg></button>
+  </div>
+  <div id="layers" class="glass">
+    <div class="lbl">Map style</div>
+    <div class="chips" id="styleChips"></div>
+    <div class="lbl">Show on map</div>
+    <div class="chips" id="layChips"></div>
+    <div class="lbl">Open on</div>
+    <div class="chips" id="openChips"></div>
+    <div class="lbl">Progress</div>
+    <div class="chips" id="compChips"></div>
+  </div>
+</div>
+
+<style>
+#sheet{position:fixed;left:0;right:0;bottom:0;z-index:40;height:var(--sheetH,140px);border-radius:20px 20px 0 0;display:flex;flex-direction:column;transition:height .3s ease}
+#sheet .grab{padding:8px 14px 6px;display:flex;align-items:center;gap:10px;cursor:pointer;flex:none}
+.handle{position:absolute;top:5px;left:50%;width:40px;height:4px;margin-left:-20px;border-radius:4px;background:rgba(255,255,255,.25)}
+.pill{font-family:'JetBrains Mono',monospace;font-weight:800;font-size:12px;padding:3px 8px;border-radius:8px;background:rgba(52,211,153,.14);color:var(--ok);white-space:nowrap}
+.pill.bad{background:rgba(251,113,133,.15);color:var(--bad)}
+.tabs{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:3px;padding:4px 8px;flex:none;border-bottom:1px solid rgba(255,255,255,.08)}
+.tab{min-height:42px;border-radius:10px;font-size:11px;font-weight:800;color:var(--mut);display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.1}
+.tab.on{background:var(--gold);color:#111}
+.pane{flex:1;overflow:auto;padding:12px 12px 40px;display:none;overscroll-behavior:contain}
+.pane.on{display:block}
+@media(min-width:900px){#sheet{left:auto;top:10px;right:10px;bottom:10px;width:440px;height:auto!important;border-radius:20px}.handle{display:none}}
+.card{background:var(--card);border:1px solid rgba(255,255,255,.08);border-radius:14px;padding:12px;margin-bottom:10px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.mut{color:var(--mut)}.sm{font-size:12px}.xs{font-size:11px}
+.big{font-family:'JetBrains Mono',monospace;font-size:26px;font-weight:800}
+.meter{height:10px;border-radius:6px;background:rgba(255,255,255,.08);overflow:hidden;display:flex;margin:8px 0}
+.meter i{display:block;height:100%}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.stat{border-radius:10px;padding:7px 8px;background:rgba(255,255,255,.05);font-size:11px;font-weight:700}
+.stat b{display:block;font-family:'JetBrains Mono',monospace;font-size:13px;color:var(--ink)}
+.opt{min-height:44px;border-radius:10px;padding:6px 8px;text-align:left;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);font-size:11.5px}
+.opt b{display:block;font-size:11px;color:var(--gold)}
+.opt.on{border-color:var(--gold);background:rgba(224,180,84,.14)}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:4px}
+.seg button{min-height:38px;border-radius:9px;font-size:11px;font-weight:800;background:rgba(255,255,255,.06);color:var(--mut);padding:2px 4px}
+.seg button.on{background:var(--gold);color:#111}
+.day{border-radius:14px;border:1px solid rgba(255,255,255,.08);margin-bottom:8px;overflow:hidden}
+.day.on{border-color:var(--gold);background:rgba(224,180,84,.07)}
+.dayhd{display:flex;align-items:center;gap:9px;padding:10px;cursor:pointer}
+.dtag{font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:800;padding:3px 6px;border-radius:7px;color:#fff;flex:none}
+.dt{font-weight:800;font-size:13px}
+.daybody{padding:0 10px 10px;border-top:1px solid rgba(255,255,255,.08)}
+.li{display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px dashed rgba(255,255,255,.07);font-size:13px}
+.li:last-child{border-bottom:0}
+.li .nm{flex:1;font-weight:700}
+.chk{width:22px;height:22px;accent-color:#10b981;flex:none}
+.lnk{color:var(--gold);font-weight:800;font-size:12px;padding:6px 4px}
+.btn{min-height:44px;border-radius:12px;padding:8px 14px;font-weight:800;font-size:13px;background:rgba(255,255,255,.08)}
+.btn.g{background:#059669;color:#fff}.btn.y{background:var(--gold);color:#111}.btn.p{background:#c026d3;color:#fff}.btn.r{background:rgba(251,113,133,.15);color:var(--bad)}
+.btn[disabled]{opacity:.4}
+.strip{display:flex;gap:6px;overflow-x:auto;padding:4px 0 8px;scroll-snap-type:x mandatory}
+.strip>*{flex:none;scroll-snap-align:start}
+.sp{font-size:11px;font-weight:800;padding:5px 8px;border-radius:9px;background:rgba(255,255,255,.07);white-space:nowrap}
+.soc{font-family:'JetBrains Mono',monospace;font-size:11px;line-height:1.7}
+.soc span{padding:2px 6px;border-radius:6px;background:rgba(255,255,255,.08);white-space:nowrap}
+.xcard{border-radius:14px;padding:11px;margin-bottom:8px;background:var(--card);border:1px solid rgba(255,255,255,.08)}
+.xcard.new{border-color:rgba(244,114,182,.45)}
+.tg{display:inline-block;font-size:10px;font-weight:800;padding:2px 6px;border-radius:6px;margin:0 4px 3px 0;white-space:nowrap}
+.t-new{background:var(--pink);color:#2a0a1a}.t-wc{background:var(--gold);color:#111}.t-fit{background:rgba(52,211,153,.18);color:var(--ok)}.t-spl{background:rgba(251,113,133,.18);color:var(--bad)}.t-km{background:rgba(255,255,255,.08);color:var(--mut)}
+.xn{font-weight:800;font-size:14px;margin:2px 0}
+.cost{font-size:12px;color:var(--gold);font-weight:700}
+.acts{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+.acts button{min-height:36px;padding:4px 10px;border-radius:9px;font-size:11.5px;font-weight:800;background:rgba(255,255,255,.07)}
+.acts button.on{background:var(--gold);color:#111}
+.acts button.dn{background:#059669;color:#fff}
+.sis{margin-top:7px;font-size:11.5px;padding:6px 8px;border-radius:9px;background:rgba(16,185,129,.1);color:#bdf5dc}
+.warn{border-radius:12px;padding:10px;font-size:12px;font-weight:600}
+.warn.ok{background:rgba(52,211,153,.1);color:var(--ok)}.warn.no{background:rgba(251,113,133,.1);color:#fecdd3}
+select,input[type=text],input[type=number],input[type=date],textarea{background:rgba(0,0,0,.35);border:1px solid rgba(255,255,255,.14);border-radius:10px;padding:8px;font-size:16px;width:100%}
+input[type=range]{width:100%;accent-color:var(--gold)}
+.drow{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px dashed rgba(255,255,255,.07)}
+.drow .d{width:84px;flex:none;font-weight:800;font-size:12px}
+.drow .d small{display:block;color:var(--mut);font-weight:600;font-size:10px;line-height:1.2}
+.drow select{padding:6px;font-size:14px}
+:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+</style>
+<aside id="sheet" class="glass">
+  <div class="grab" id="grab"><span class="handle"></span>
+    <span class="pill" id="explored">0 / 0 explored</span>
+    <span class="pill" id="budgetPill">R0 left</span>
+    <span class="pill" id="sync" style="background:rgba(255,255,255,.08);color:var(--mut)">…</span>
+    <span style="flex:1"></span><span class="mut xs" id="sheetHint">▲</span>
+  </div>
+  <nav class="tabs" id="tabs"></nav>
+  <section class="pane" id="p-plan"></section>
+  <section class="pane" id="p-dates"></section>
+  <section class="pane" id="p-ev"></section>
+  <section class="pane" id="p-explore"></section>
+  <section class="pane" id="p-build"></section>
+  <section class="pane" id="p-prep"></section>
+</aside>
+
+<style>
+#drawer{position:fixed;z-index:60;left:0;right:0;bottom:0;max-height:82vh;border-radius:20px 20px 0 0;overflow:auto;padding:16px;transform:translateY(110%);transition:transform .3s ease}
+#drawer.on{transform:none}
+@media(min-width:900px){#drawer{left:10px;right:auto;top:10px;bottom:10px;width:390px;max-height:none;border-radius:20px;transform:translateX(-110%)}#drawer.on{transform:none}}
+#drawer h2{font-family:Fraunces,serif;font-size:22px;line-height:1.15;margin:6px 0 2px}
+.dsec{border-radius:12px;padding:10px;background:rgba(255,255,255,.05);margin:10px 0;font-size:13px}
+.dsec .lbl{margin-bottom:3px}
+.tier{display:flex;justify-content:space-between;gap:8px;width:100%;min-height:40px;padding:8px 10px;border-radius:10px;border:1px solid rgba(255,255,255,.12);margin-top:5px;font-size:12px;text-align:left}
+.tier.on{border-color:var(--gold);background:rgba(224,180,84,.15);font-weight:800}
+#toast{position:fixed;left:50%;top:70px;transform:translateX(-50%);z-index:90;padding:9px 16px;border-radius:99px;background:var(--ocean);border:1px solid var(--gold);font-size:12.5px;font-weight:800;opacity:0;pointer-events:none;transition:opacity .2s;white-space:nowrap}
+#toast.on{opacity:1}
+</style>
+
+<style>
+/* polish layer */
+:root{--glass:rgba(12,19,23,.8);--card:rgba(255,255,255,.045)}
+#map{background:#0b2238}
+.glass{background:var(--glass);border:1px solid rgba(255,255,255,.1);box-shadow:0 18px 44px rgba(0,0,0,.42),inset 0 1px 0 rgba(255,255,255,.06);backdrop-filter:blur(18px) saturate(1.35);-webkit-backdrop-filter:blur(18px) saturate(1.35)}
+.brand{display:flex;align-items:center;gap:9px;padding:6px 12px 6px 7px;border-radius:16px}
+.brand .logo{width:32px;height:32px;border-radius:11px;background:linear-gradient(135deg,#f2cd72,#c08a28);display:grid;place-items:center;color:#2a1a02;flex:none}
+.brand b{font-size:14.5px;display:block;line-height:1.1}
+.brand small{display:block;font:800 10.5px 'JetBrains Mono',monospace;color:var(--gold);margin-top:2px}
+.search input{border-radius:16px;padding-left:40px;background:var(--glass) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239fb0aa' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E") no-repeat 13px center/17px;border:1px solid rgba(255,255,255,.1);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}
+.iconbtn{border-radius:16px;display:grid;place-items:center;color:var(--ink)}
+#layers{border-radius:18px;padding:12px}
+.chip{border-radius:12px;min-height:36px}
+.chip.on{box-shadow:0 4px 14px rgba(224,180,84,.3)}
+#sheet{border-radius:26px 26px 0 0}
+@media(min-width:900px){#sheet{border-radius:24px}}
+.handle{width:46px;height:5px;background:rgba(255,255,255,.4)}
+#sheet .grab{padding:12px 14px 6px}
+.tabs{gap:4px;padding:6px 8px 8px;border-bottom:1px solid rgba(255,255,255,.07)}
+.tab{min-height:50px;border-radius:14px;gap:3px;font-size:10.5px;letter-spacing:.01em;transition:background .2s,color .2s}
+.tab svg{width:20px;height:20px}
+.tab.on{background:rgba(224,180,84,.15);color:var(--gold);box-shadow:inset 0 0 0 1px rgba(224,180,84,.5)}
+.pane{padding:14px 14px 48px}
+.card{border-radius:20px;padding:15px;background:linear-gradient(180deg,rgba(255,255,255,.065),rgba(255,255,255,.025));border:1px solid rgba(255,255,255,.08)}
+.lbl{letter-spacing:.07em;font-size:10.5px}
+.big{font-size:32px;letter-spacing:-.02em;margin:2px 0}
+.meter{height:12px;border-radius:8px;gap:2px;background:rgba(255,255,255,.06)}
+.meter i{border-radius:3px}
+.stat{border-radius:13px;padding:8px 9px;background:rgba(0,0,0,.22)}
+.opt{border-radius:13px;min-height:50px;padding:8px 10px;background:rgba(0,0,0,.2)}
+.seg button{border-radius:11px;min-height:40px}
+.day{position:relative;border-radius:18px;background:rgba(255,255,255,.035);margin-bottom:9px}
+.day::before{content:'';position:absolute;left:0;top:12px;bottom:12px;width:4px;border-radius:0 4px 4px 0;background:var(--dc)}
+.day.on{background:rgba(224,180,84,.07)}
+.dayhd{padding:12px 12px 12px 14px}
+.day .dtag,.li .dtag{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;padding:0;font-size:12px;box-shadow:0 0 0 3px rgba(255,255,255,.08)}
+.dt{font-size:14px}
+.btn{border-radius:14px}
+.xcard{border-radius:18px;padding:13px;background:linear-gradient(180deg,rgba(255,255,255,.06),rgba(255,255,255,.025))}
+.xcard.new{border-color:rgba(244,114,182,.3);box-shadow:inset 4px 0 0 var(--pink)}
+.xn{font-size:15px}
+.tg{border-radius:7px;padding:3px 7px}
+.acts button{border-radius:11px;min-height:38px}
+.pin{border-width:2.5px;box-shadow:0 1px 0 rgba(0,0,0,.3),0 6px 16px rgba(0,0,0,.55)}
+.p-core{width:32px;height:32px;font-size:12.5px}
+.p-x{width:27px;height:27px;border-radius:9px}
+.town{color:#fff;font-size:11.5px;font-weight:800;text-shadow:0 1px 3px #000,0 0 10px rgba(0,0,0,.9);opacity:.9}
+#drawer{border-radius:26px 26px 0 0;padding:18px}
+@media(min-width:900px){#drawer{border-radius:24px}}
+#drawer h2{font-size:24px}
+.dsec{border-radius:15px;background:rgba(0,0,0,.22)}
+#attr{position:fixed;right:8px;bottom:calc(var(--sheetH,140px) + 6px);z-index:30;font-size:9.5px;color:rgba(255,255,255,.75);background:rgba(0,0,0,.45);padding:2px 7px;border-radius:6px;display:none;pointer-events:none}
+@media(min-width:900px){#attr{right:462px;bottom:12px}}
+#zoom button{border-radius:14px;background:var(--glass);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+</style>
+<div id="drawer" class="glass"></div>
+<div id="toast"></div>
+
+<script>
+{
+// ===================== DATA =====================
+const HOME={name:'Home — 30 Langeberg St, Vredenburg',addr:'30 Langeberg Street, Vredenburg, South Africa',ll:[-32.9055,17.9890]};
+const WC_COST=1615,CAP=4000,BATT=42.7,MAXDC=85,HOME_RATE=3.44;
+const WD=['sun','weekday','weekday','weekday','weekday','weekday','sat'];
+
+// Core days. km figures are road estimates (confirm in Google Maps on the day).
+const DAYS=[
+ {id:'D1',rate:7.35,color:'#8b4aa0',title:'Paarl berries, alpacas & Taal Monument',km:330,out:174,ret:156,drive:'~3h 55m',hubKw:120,hub:'SAEV Paarl (RIVO) / Engen Paarl N1',stops:['C1','C2','C3'],addons:['B14','T1','T8'],
+  route:[[-32.99,18.13],[-33.065,18.35],[-33.46,18.73],'C1','C2','C3','EV2',[-33.46,18.73],[-33.065,18.35],[-32.99,18.13]]},
+ {id:'D2',rate:3.49,color:'#D95D39',title:'Free bouldering & toboggan',km:295,out:149,ret:146,drive:'~3h 25m',hubKw:120,hub:'SAEV Richmond Park (R3.49) / Tygervalley 150 kW',stops:['C4','C5'],addons:['N5','T6','B13'],
+  route:[[-32.99,18.13],[-33.30,18.22],[-33.57,18.40],[-33.72,18.45],[-33.82,18.50],'C4','C5','EV5','EV1',[-33.82,18.50],[-33.72,18.45],[-33.57,18.40],[-33.30,18.22],[-32.99,18.13]]},
+ {id:'D3',rate:7.35,rateAlt:5.88,color:'#C9821E',title:'Fruit picking & Tweede Tol rock pools',km:365,out:203,ret:162,drive:'~4h 45m',kmAlt:448,outAlt:286,retAlt:162,driveAlt:'~5h 50m',hubKw:120,hub:'SAEV Paarl (120 kW)',hubAlt:'Piketberg 60 kW + SAEV Paarl',wc:120,stops:['C6','C7','C8'],addons:[],
+  route:[[-32.99,18.13],[-33.065,18.35],[-33.46,18.73],[-33.29,19.04],[-33.41,19.20],'C6','C8',[-33.64,19.01],'EV2',[-33.46,18.73],[-33.065,18.35],[-32.99,18.13]],
+  routeAlt:[[-32.85,18.35],'EV8',[-33.01,19.00],[-33.29,19.04],[-33.41,19.20],[-33.37,19.31],'C7',[-33.37,19.31],[-33.41,19.20],'C8',[-33.64,19.01],'EV2',[-33.46,18.73],[-33.065,18.35],[-32.99,18.13]]},
+ {id:'D4',rate:5.25,color:'#0E858C',title:'Penguins, Clarence Drive, Elgin & Blue Rock',km:481,out:298,ret:183,drive:'~6h 00m',hubKw:150,hub:'Somerset Mall 150 kW + SAEV Richmond Park',wc:90,stops:['C9','C10','C11'],addons:['N2','B3'],
+  route:[[-32.99,18.13],[-33.30,18.22],[-33.57,18.40],[-33.72,18.45],'EV1',[-33.97,18.60],'EV6',[-34.16,18.86],[-34.30,18.815],'C9','N2',[-34.34,19.03],[-34.24,19.21],'C10','C11','EV6',[-33.97,18.60],'EV1',[-33.72,18.45],[-33.57,18.40],[-33.30,18.22],[-32.99,18.13]]},
+ {id:'D5',rate:5.88,color:'#2E7D4F',title:'Strawberries & Jonkershoek',km:352,out:184,ret:168,drive:'~4h 20m',hubKw:60,hub:'Stellenbosch Square (R5.88) / SAEV Paarl',wc:160,stops:['C12','C13'],addons:['N4','N3','M6'],
+  route:[[-32.99,18.13],[-33.065,18.35],[-33.46,18.73],[-33.81,18.86],'C12','EV12','C13','EV12',[-33.81,18.86],[-33.46,18.73],[-33.065,18.35],[-32.99,18.13]]},
+ {id:'D6',rate:5.88,color:'#3a74c4',title:'Cape Point, Boulders & SAAO',km:411,out:268,ret:143,drive:'~5h 30m',hubKw:120,hub:'SAEV Richmond Park / Constantia Emporium',wc:344,stops:['C14','C15','C16'],addons:['N10','N11','B16'],
+  route:[[-32.99,18.13],[-33.30,18.22],[-33.57,18.40],[-33.72,18.45],'EV1',[-33.94,18.47],[-34.10,18.47],[-34.19,18.44],'C14','C15','EV11','C16',[-33.82,18.50],[-33.72,18.45],[-33.57,18.40],[-33.30,18.22],[-32.99,18.13]]},
+ {id:'D7',rate:0,color:'#1D9A8A',title:'West Coast National Park',km:97,out:49,ret:48,drive:'~1h 20m',hubKw:0,hub:'Home charge only',wc:170,stops:['C17'],addons:['M4'],
+  route:[[-32.99,18.05],[-33.10,18.05],[-33.19,18.125],[-33.17,18.07],'C17',[-33.17,18.07],[-33.19,18.125],[-33.10,18.05],[-32.99,18.05]]},
+ {id:'D8',rate:0,color:'#B84A62',title:'Rocherpan Nature Reserve',km:96,out:48,ret:48,drive:'~1h 15m',hubKw:0,hub:'Home charge only',wc:110,stops:['C18'],addons:['T3'],
+  route:[[-32.78,18.16],[-32.70,18.24],'C18',[-32.70,18.24],[-32.78,18.16]]}
+];
+
+// layer: core | date | bonus | museum | tasting. g = Explore groups. cost = for 2 adults (null = not published).
+const S=[
+// ---- CORE (18) ----
+{id:'C1',layer:'core',day:'D1',name:'Blueberry Bar',area:'Klapmuts, Paarl',ll:[-33.8036,18.8866],cost:170,open:['sat','sun'],costLabel:'~R85/adult bucket (R170 for 2) · juice tasting R70',hours:'Sat–Sun 08:00–15:00 in harvest season (call to confirm weekdays)',info:'Pick pesticide-free blueberries straight off the bushes.',tips:['Harvest winds down late Dec: use Window 1.'],phone:'082 325 5424',web:'https://blueberrybar.co.za'},
+{id:'C2',layer:'core',day:'D1',name:'The Alpaca Loom',area:'Paarl',ll:[-33.7561,18.9114],cost:60,open:['weekday','sat','sun'],costLabel:'Petting zoo R20 pp + feed cup R20 = R60 for 2',tiers:[{l:'Petting zoo + feed',c:60,n:'2 × R20 entry + R20 feed cup, no booking'},{l:'Barn tour',c:200,n:'2 × R100 guided weaving studio tour'},{l:'Alpaca walk',c:300,n:'2 × R150, book ahead'}],hours:'Daily 09:30–17:30 (closed 25 Dec)',info:'Feed alpacas, see the weaving studio. Featured in your “date ideas under R50” reel.',tips:['No booking needed for the petting zoo.'],phone:'084 793 3666',web:'https://www.alpacas.co.za'},
+{id:'C3',layer:'core',day:'D1',name:'Afrikaanse Taalmonument',area:'Paarl Mountain',ll:[-33.7657,18.9424],cost:80,open:['weekday','sat','sun'],costLabel:'Stargazing R60 + R20 (student) = R80 · daytime R50 for 2',hours:'Daily 08:00–20:00 (closed 1 Jan). Stargazing picnics Sat 12 Dec & Fri 8 Jan, 17:00–22:00',info:'Hilltop monument with sweeping views and telescope stargazing picnics.',tips:['Pre-book stargazing on Quicket; no glass or open flames.'],phone:'021 863 0543',web:'https://taalmuseum.co.za'},
+{id:'C4',layer:'core',day:'D2',name:'Bloc 11 Paarden Eiland',area:'Paarden Eiland, Cape Town',ll:[-33.9104,18.4725],cost:0,open:['sat'],costLabel:'FREE beginner bouldering class, Saturdays 10:00 (entry + shoes)',hours:'Free class Saturdays 10:00 only — pre-book online',info:'Indoor bouldering gym with a free coached intro session.',tips:['D2 must be on a Saturday for the free class.'],phone:'021 510 2454',web:'https://www.bloc11.co.za'},
+{id:'C5',layer:'core',day:'D2',name:'Cool Runnings Toboggan',area:'Tygervalley',ll:[-33.8802,18.6300],cost:297,open:['weekday','sat','sun'],costLabel:'Online −10%: 3-ride shareable pack R297 or 2 singles R216',tiers:[{l:'3-ride shareable pack',c:297,n:'Best value, share between you (gate R330)'},{l:'2 single rides',c:216,n:'One ride each, online price'},{l:'5-ride shareable pack',c:459,n:'Extra runs on the 1.25 km track'}],hours:'Holidays 10 Dec–12 Jan: daily 09:00–18:00 (closed 25 Dec & in rain)',info:'1.25 km stainless-steel toboggan track, right by Tygervalley’s 150 kW charger. Also in your reels.',tips:['Buy online for 10% off.'],phone:'021 949 4439',web:'https://coolrunnings.capetown/pricing'},
+{id:'C6',layer:'core',day:'D3',fruit:'hoogwater',name:'Hoogwater Farm (peaches)',area:'Wolseley',ll:[-33.4715,19.1909],cost:250,open:['weekday','sat','sun'],costLabel:'R80 pp (Quicket) + R90 per 6 kg bag = R250 for 2 (cashless)',hours:'Opens Wed 16 Dec 2026 · Wed 09:00–12:00, Sat–Sun 08:00–13:00',info:'Pick peaches, figs, apples & pears and fill a 6 kg bag.',tips:['Only Wed, Sat & Sun — book on Quicket.'],phone:'083 762 2803',web:'https://www.quicket.co.za/events/411090-hoogwater-fruit-experience/'},
+{id:'C7',layer:'core',day:'D3',fruit:'klondyke',name:'Klondyke Cherry Farm',area:'Ceres',ll:[-33.3151,19.5815],cost:270,open:['weekday','sat','sun'],costLabel:'R40 pp + R110 small / R190 large punnet = R270 for 2',hours:'Daily 08:30–16:30 · season ends 31 Dec (closed 25 Dec)',info:'Pick sweet cherries in the Ceres mountains — Window 1 swap for Hoogwater.',tips:['Longer drive: top up at Piketberg (R5.88/kWh).'],phone:'087 550 0232',web:'https://cherryfarm.co.za'},
+{id:'C8',layer:'core',day:'D3',name:'Tweede Tol — Limietberg',area:'Bainskloof Pass (R301)',ll:[-33.5702,19.1382],cost:0,wc:120,open:['weekday','sat','sun'],costLabel:'Wild Card R0 (saves R120)',hours:'Daily 08:00–18:00 · day visitors: picnic area & Witte River pools',info:'Clear rock pools and shady picnic spots on the historic pass.',tips:['Pre-book day visit on CapeNature.'],phone:'087 087 8250',web:'https://booking.capenature.co.za'},
+{id:'C9',layer:'core',day:'D4',name:'Stony Point Penguins',area:'Betty’s Bay',ll:[-34.3712,18.8926],cost:0,wc:90,open:['weekday','sat','sun'],costLabel:'Wild Card R0 (saves R90)',hours:'Daily 08:00–16:30 (last permit 15:45)',info:'Boardwalk beside an African penguin colony off Clarence Drive (R44).',tips:['Harold Porter & Disa Kloof waterfall is 4 km away.'],phone:'087 087 8250',web:'https://www.capenature.co.za'},
+{id:'C10',layer:'core',day:'D4',name:'Elgin Railway Market',area:'Grabouw',ll:[-34.1525,19.0430],cost:0,open:['weekday','sat','sun'],costLabel:'Free entry · cashless',hours:'Full market Sat–Sun 09:00–16:00 (Wed & Fri 16:00–20:30)',info:'Steampunk food market in an old apple warehouse.',tips:['Go on a weekend for the full market.'],phone:'021 204 1158',web:'https://www.elginrailwaymarket.co.za'},
+{id:'C11',layer:'core',day:'D4',name:'Blue Rock Resort',area:'Somerset West',ll:[-34.1271,18.9011],cost:250,open:['weekday','sat','sun'],costLabel:'R125 pp = R250 for 2',hours:'Dec & Jan daily 08:00–18:00 (weather permitting)',info:'Quarry lake for swimming and rock jumping, with shady lawns.',tips:['Near Somerset Mall 150 kW charger.'],phone:'021 858 1330',web:'https://www.bluerock.co.za/rates/'},
+{id:'C12',layer:'core',day:'D5',name:'Polkadraai Strawberries',area:'Stellenbosch',ll:[-33.9625,18.7433],cost:190,open:['weekday','sat','sun'],costLabel:'Picking from R65 pp (R130) + mini-golf R30 pp (R60)',hours:'Daily 09:00–16:00, no booking',info:'Pick summer strawberries, then 18-hole farm mini-golf.',tips:['Stellenbosch Square charger nearby.'],phone:'021 881 3303',web:'https://www.polkadraaifarm.co.za'},
+{id:'C13',layer:'core',day:'D5',name:'Jonkershoek Reserve',area:'Stellenbosch',ll:[-33.9687,18.9347],cost:0,wc:160,open:['weekday','sat','sun'],costLabel:'Wild Card R0 (saves R160)',hours:'Daily 07:00–16:00 entry (exit 18:00)',info:'Mountain valley with waterfall trails.',tips:['Arrive early: parking inside is limited.'],phone:'087 087 8250',web:'https://booking.capenature.co.za'},
+{id:'C14',layer:'core',day:'D6',name:'Cape Point (TMNP)',area:'Cape of Good Hope',ll:[-34.3567,18.4968],cost:0,wc:230,open:['weekday','sat','sun'],costLabel:'Wild Card R0 (saves R230)',hours:'Daily 06:00–18:00 — visit before Boulders',info:'Cliffs, lighthouse walk and Dias Beach.',tips:['Gate closes 18:00; Boulders stays open later.'],phone:'021 780 9010',web:'https://www.sanparks.org/parks/table-mountain'},
+{id:'C15',layer:'core',day:'D6',name:'Boulders Beach Penguins',area:'Simon’s Town',ll:[-34.1965,18.4525],cost:0,wc:114,open:['weekday','sat','sun'],costLabel:'Wild Card R0 (saves R114)',hours:'Daily 07:00–19:30',info:'Swim beside penguins among granite boulders.',tips:['Do it after Cape Point.'],phone:'021 786 2329',web:'https://www.sanparks.org/parks/table-mountain'},
+{id:'C16',layer:'core',day:'D6',name:'SAAO Observatory',area:'Observatory, Cape Town',ll:[-33.9353,18.4773],cost:100,open:['weekday','sat'],costLabel:'R50 pp = R100 for 2 (Quicket)',hours:'Open Nights 2nd & 3rd Sat Dec, 2nd & 4th Sat Jan, 20:00–22:00 + selected weekday tours',info:'Astronomy talk, museum and telescope viewing.',tips:['In your windows: Sat 12 Dec and Sat 9 Jan.'],phone:'021 447 0025',web:'https://www.quicket.co.za/events/409971-cape-town-open-nights/'},
+{id:'C17',layer:'core',day:'D7',name:'West Coast NP — Kraalbaai',area:'Langebaan lagoon',ll:[-33.138,18.048],cost:0,wc:170,open:['weekday','sat','sun'],costLabel:'Wild Card R0 (saves R170) · home charge only',hours:'Daily 07:00–19:00',info:'Turquoise lagoon swimming and wildlife loop on one home charge.',tips:['Each extra visit adds R170 to your Wild Card value.'],phone:'022 772 2144',web:'https://www.sanparks.org/parks/west-coast'},
+{id:'C18',layer:'core',day:'D8',name:'Rocherpan Nature Reserve',area:'Dwarskersbos',ll:[-32.6157,18.3023],cost:0,wc:110,open:['weekday','sat','sun'],costLabel:'Wild Card R0 (saves R110) · home charge only',hours:'Daily 08:00–16:30',info:'Bird hides, coastal trails and an empty beach.',tips:['Pair with Poetic License gin in Velddrif on the way back.'],phone:'087 087 8250',web:'https://booking.capenature.co.za'},
+// ---- NEW: from your Instagram reels & flower picking ----
+{id:'N1',layer:'date',isNew:1,g:['date','tasting'],name:'Revved Up Café milkshake tasting',area:'112 Buitengracht St, Cape Town CBD',ll:[-33.9187,18.4166],cost:218,open:['weekday','sat'],costLabel:'Summer milkshake tasting R109 pp = R218 for 2 (price from your reel)',hours:'Mon–Fri 07:30–17:00 · Sat 08:00–13:00 · closed Sun',info:'Flight of mini milkshake jars — the “R109 pp” reel. Book a table on Dineplan.',sister:'Fully alcohol-free.',tips:['Closed Sundays.'],phone:'076 125 5962',web:'https://www.dineplan.com/restaurants/revved-up-cafe'},
+{id:'N2',layer:'date',isNew:1,g:['date','nature'],name:'Harold Porter Garden — Disa Kloof waterfall',area:'Betty’s Bay',ll:[-34.3475,18.9255],cost:100,open:['weekday','sat','sun'],costLabel:'~R50 pp est. (SANBI garden, not Wild Card) — confirm at gate',hours:'Mon–Fri 08:00–16:30 · Sat–Sun 08:00–17:00',info:'The “55 minutes from Cape Town” waterfall reel. Flat 950 m boardwalk to the falls, ~30 min each way.',tips:['Disa orchids bloom late Dec–Jan: perfect timing.','4 km from Stony Point — add to Day 4.'],phone:'087 260 9757',web:'https://www.sanbi.org/gardens/harold-porter/'},
+{id:'N3',layer:'date',isNew:1,g:['date','tasting'],name:'Sushi & wine pairing — Kanu Wines',area:'R304, Stellenbosch',ll:[-33.863,18.822],cost:440,open:['weekday','sat','sun'],costLabel:'~R220 pp for 6 sushi + 6 wines (last listed) — confirm',hours:'Tasting room daily (book ahead)',info:'Your sushi & wine reel didn’t name the estate; Kanu is the best-known sushi pairing in the winelands.',sister:'She can order the sushi with a soft drink while she drives.',tips:['Book a table outside for mountain views.'],phone:'021 865 2488',web:'https://kanu.co.za'},
+{id:'N4',layer:'date',isNew:1,g:['date','adrenaline'],name:'Xtreme Outdoor Karting',area:'Bottelary Rd, Stellenbosch',ll:[-33.905,18.765],cost:320,open:['sat','sun'],costLabel:'Main track 8 min R160 pp (R320) · 16 min R230 pp',tiers:[{l:'8 min each',c:320,n:'2 × R160'},{l:'16 min each',c:460,n:'2 × R230'},{l:'24 min each',c:580,n:'2 × R290'}],hours:'Usually Fri–Sun 10:00–17:00 — confirm before driving',info:'Dirt-track go-karting — the “adrenaline junkies” reel.',tips:['Fits Day 5 (Stellenbosch).'],phone:'076 223 3138',web:'https://www.xtremeoutdoorkarting.net'},
+{id:'N5',layer:'date',isNew:1,g:['date','indoor'],name:'Glowing Rooms 3D glow mini golf',area:'1 Turf Club Dr, Milnerton',ll:[-33.868,18.505],cost:260,open:['weekday','sat','sun'],costLabel:'~R130 pp (R260 for 2) · 3D glasses extra',hours:'School holidays Tue–Sun · Sat 10:00–20:00, Sun 10:00–16:00 · closed Mon',info:'18-hole space-themed glow-in-the-dark mini golf — your 3D glow golf reel.',tips:['Rainy-day backup for Day 2; 10 min from Canal Walk 150 kW.'],phone:'021 551 2244',web:'https://glowingrooms.co.za'},
+{id:'N6',layer:'date',isNew:1,g:['date','adrenaline'],name:'Atlantis Dunes quad biking',area:'Dassenberg Dr, Atlantis (R27)',ll:[-33.575,18.43],cost:1400,open:['weekday','sat','sun'],costLabel:'1 h tour ~R450–R900 pp + Witzands permit R205–R300 pp',hours:'Daily, tours from ~08:00',info:'The “Cape Town date idea” quad reel. Right on your R27 route home.',tips:['Over your R500 limit — splurge only.','Compare tour prices; permit is paid at the dunes.'],phone:null,web:null},
+{id:'N7',layer:'date',isNew:1,g:['date','creative'],name:'PrettyBits resin art workshop',area:'Cape Town (venue on booking)',ll:[-33.93,18.46],cost:null,open:['weekday','sat','sun'],costLabel:'Price not published — ask via datedeals.co.za',hours:'Scheduled workshops',info:'Hands-on resin art date (your “Part 31” reel). Take home what you make.',tips:['Not recommended if pregnant (resin fumes).'],phone:null,web:'https://datedeals.co.za'},
+{id:'N9',layer:'date',isNew:1,g:['date','indoor'],name:'Labia Theatre movie & meal',area:'68 Orange St, Gardens',ll:[-33.9306,18.4136],cost:210,open:['weekday','sat','sun'],costLabel:'Meal + 2 tickets ~R200–R220 for 2 with partner restaurants',hours:'Shows ~11:30–20:30',info:'SA’s oldest independent cinema. Order the “Labia special” at a partner restaurant, then take your slip to the box office.',tips:['Partner deals change — check labia.co.za first.','Gardens Centre charger (R5.88) is close.'],phone:'021 424 5927',web:'https://www.thelabia.co.za'},
+{id:'N10',layer:'date',isNew:1,g:['date','scenic'],name:'Chapman’s Peak Drive',area:'Hout Bay ↔ Noordhoek',ll:[-34.072,18.359],cost:68,open:['weekday','sat','sun'],costLabel:'R68 per direction (card or cash; no Amex/Diners)',hours:'Daylight, weather permitting — check road status',info:'Cliff-edge coastal drive. Take it southbound on Day 6, then Cape Point.',tips:['Wild Card holders pay R58 if pre-registered at the toll office.','Check “current road status” on chapmanspeakdrive.co.za.'],phone:'021 791 8222',web:'https://www.chapmanspeakdrive.co.za'},
+{id:'N11',layer:'date',isNew:1,g:['flowers','date'],name:'Jaftha’s Flower Farm',area:'15 Brounger Rd, Constantia',ll:[-34.017,18.437],cost:100,open:['weekday','sat'],costLabel:'From R10 a stem (≈R100 for a 10-stem bunch)',hours:'Mon–Fri 07:30–17:00 · Sat 08:00–13:00',info:'Family flower farm — dahlias in season Dec–Apr. Heritage walks on request.',tips:['On the Day 6 route; Constantia Emporium charger 1 km.'],phone:'072 935 2331',web:null},
+// ---- BONUS (18) ----
+{id:'TN1',layer:'bonus',ninja:1,g:['adrenaline','indoor'],name:'Total Ninja Black River Park',area:'Observatory, Cape Town',ll:[-33.9342,18.4710],cost:410,open:['weekday','sat','sun'],costLabel:'1 h R160 pp · 2 h R240 pp + R45 grip socks each',tiers:[{l:'1 h + grip socks',c:410,n:'2 × R160 + 2 × R45'},{l:'2 h + grip socks',c:570,n:'2 × R240 + 2 × R45'},{l:'1 h return visit',c:320,n:'Bring your socks'},{l:'2 h return visit',c:480,n:'Bring your socks'}],hours:'Mon–Thu & Sun 09:00–20:00 · Fri–Sat 09:00–21:00',info:'Indoor obstacle & inflatable park with a Warped Wall.',tips:['2 min from SAAO — pair on Day 6.'],phone:'021 745 3089',web:'https://totalninja.co.za'},
+{id:'TN2',layer:'bonus',ninja:1,g:['adrenaline'],name:'Total Ninja Somerset West',area:'Lourensford Estate',ll:[-34.0675,18.8942],cost:410,open:['weekday','sat','sun'],costLabel:'Ninja R160 · +Sky Trail R270 · +E-Karts R300 · Mega Pass R330 pp (+R45 socks)',tiers:[{l:'Ninja 1 h + socks',c:410,n:'2 × R160 + socks'},{l:'Ninja + Sky Trail 2 h',c:630,n:'2 × R270 + socks'},{l:'Ninja + E-Karts 2 h',c:690,n:'2 × R300 + socks'},{l:'Mega Pass 2 h',c:750,n:'2 × R330 + socks'}],hours:'Mon–Thu & Sat–Sun 09:00–19:00 · Fri 09:00–22:00 (closed 25 Dec)',info:'Outdoor Sky Trail and electric go-karts on a wine estate.',tips:['Closed-toe shoes for Sky Trail & karts.'],phone:'021 020 0262',web:'https://totalninja.co.za'},
+{id:'B1',layer:'bonus',g:['wildcard','nature'],name:'Bird Island',area:'Lambert’s Bay',ll:[-32.0892,18.3016],cost:0,wc:110,open:['weekday','sat','sun'],costLabel:'Wild Card R0 (saves R110)',hours:'Daily 08:00–16:30',info:'Cape gannet colony and seals.',tips:['~220 km round trip: Piketberg charger on route.'],phone:'087 087 8250',web:'https://www.capenature.co.za'},
+{id:'B2',layer:'bonus',g:['wildcard','nature'],name:'Groot Winterhoek',area:'Porterville',ll:[-32.997,19.057],cost:0,wc:110,open:['weekday','sat','sun'],costLabel:'Wild Card R0 (saves R110)',hours:'Daily 07:30–16:00',info:'Rock pools and sandstone arches.',tips:['Pre-book via CapeNature.'],phone:'087 087 8250',web:'https://booking.capenature.co.za'},
+{id:'B3',layer:'bonus',g:['wildcard','nature'],name:'Kogelberg Reserve',area:'Betty’s Bay',ll:[-34.3264,18.9631],cost:0,wc:110,open:['weekday','sat','sun'],costLabel:'Wild Card R0 (saves R110)',hours:'Daily 07:30–16:00',info:'Palmiet River swimming and fynbos trails.',tips:['Combine with Day 4.'],phone:'087 087 8250',web:'https://booking.capenature.co.za'},
+{id:'B4',layer:'bonus',g:['wildcard','nature'],name:'Silvermine',area:'Ou Kaapse Weg, TMNP',ll:[-34.0758,18.3991],cost:0,wc:88,open:['weekday','sat','sun'],costLabel:'Wild Card R0 (saves R88)',hours:'Summer 07:00–18:00',info:'Reservoir swims and Elephant’s Eye cave.',tips:['Cashless gate.'],phone:'021 712 0527',web:'https://www.sanparks.org'},
+{id:'B5',layer:'bonus',g:['nature'],name:'Kirstenbosch Garden',area:'Newlands',ll:[-33.9881,18.4327],cost:200,open:['weekday','sat','sun'],costLabel:'~R100 pp SA resident (online tickets, cashless)',hours:'Daily 08:00–19:00 (summer)',info:'Fynbos garden and the Boomslang canopy walk.',tips:['Buy on Webtickets; bring SA ID.'],phone:'021 799 8783',web:'https://www.sanbi.org'},
+{id:'B6',layer:'bonus',g:['adrenaline'],name:'Atlantis Dunes sandboarding',area:'Atlantis (R27)',ll:[-33.606,18.458],cost:600,open:['weekday','sat','sun'],costLabel:'R250–R450 pp incl. permit & board',hours:'Daily 08:00–17:00',info:'White dunes just off the R27 on your way in.',tips:['Easy half-day from home.'],phone:null,web:null},
+{id:'B7',layer:'bonus',g:['adrenaline','indoor','date'],name:'HintHunt V&A — escape & Mission Room',area:'Watershed, V&A Waterfront',ll:[-33.9059,18.4192],cost:690,open:['weekday','sat','sun'],costLabel:'From ~R345 pp',hours:'Mon–Thu 10:00–19:00 · Fri–Sat 10:00–20:30 · Sun 10:00–17:30',info:'Escape rooms plus the UV-lit multi-zone Mission Room — likely your “fun interactive activity” reel.',tips:['Splurge; book online.'],phone:'021 001 4215',web:'https://hinthunt.co.za'},
+{id:'B8',layer:'bonus',g:['adrenaline'],name:'Cape Canopy Tour',area:'Elgin',ll:[-34.0845,19.0420],cost:2390,open:['weekday','sat','sun'],costLabel:'R1,195 pp',hours:'Daily 08:00–16:00',info:'11 mountain ziplines.',tips:['Big splurge.'],phone:'021 300 0501',web:'https://www.canopytour.co.za'},
+{id:'B9',layer:'bonus',g:['nature'],name:'Crystal Pools, Steenbras',area:'Gordon’s Bay (R44)',ll:[-34.1947,18.8551],cost:160,open:['weekday','sat','sun'],costLabel:'R80 permit pp (pre-book)',hours:'Pre-booked permits only',info:'Gorge hike to waterfalls and pools.',tips:['Email steenbras.naturereserve@capetown.gov.za.'],phone:'021 444 6927',web:null},
+{id:'B10',layer:'bonus',g:['nature'],name:'Beaverlac rock pools',area:'Porterville',ll:[-32.9278,19.0432],cost:180,open:['weekday','sat','sun'],costLabel:'~R90 pp day entry',hours:'Daily 08:00–18:00',info:'Secluded pools and waterfalls.',tips:['Gravel road — check clearance.'],phone:'022 931 2945',web:'https://www.beaverlac.co.za'},
+{id:'B11',layer:'bonus',g:['adrenaline'],name:'Cape Town Ziplines',area:'Constantia Nek',ll:[-34.011,18.4045],cost:1160,open:['weekday','sat','sun'],costLabel:'~R580 pp',hours:'Tue–Sun 09:00–15:30',info:'Long zipline tour over Constantia.',tips:['Splurge.'],phone:'021 795 0225',web:'https://www.saforestadventures.co.za'},
+{id:'B12',layer:'bonus',g:['nature','date'],name:'Signal Hill sunset picnic',area:'Cape Town',ll:[-33.9182,18.4032],cost:0,open:['weekday','sat','sun'],costLabel:'Free',hours:'Best 18:30–20:30',info:'Free sunset over Sea Point and Robben Island.',tips:['Pack the cooler box.'],phone:null,web:null},
+{id:'B13',layer:'bonus',g:['nature'],name:'Intaka Island',area:'Century City',ll:[-33.8902,18.515],cost:70,open:['weekday','sat','sun'],costLabel:'~R35 pp',hours:'Daily 07:30–17:30',info:'Wetland walk with bird hides.',tips:['Walk over while charging at Canal Walk.'],phone:'021 552 6889',web:'https://intaka.co.za'},
+{id:'B14',layer:'bonus',g:['animals'],name:'Exotic Animal World',area:'Klapmuts',ll:[-33.824,18.859],cost:240,open:['weekday','sat','sun'],costLabel:'~R120 pp',hours:'Daily 09:00–17:00',info:'Indoor tropical house with butterflies and marmosets.',tips:['Near Blueberry Bar (Day 1).'],phone:'021 875 5628',web:'https://www.exoticanimalworld.co.za'},
+{id:'B15',layer:'bonus',g:['animals'],name:'Giraffe House',area:'Muldersvlei',ll:[-33.8355,18.8035],cost:190,open:['weekday','sat','sun'],costLabel:'R95 pp',hours:'Daily 09:00–17:00',info:'Giraffes, zebra and meerkats close up.',tips:['Easy N1 stop.'],phone:'021 884 4506',web:'https://www.giraffehouse.co.za'},
+{id:'B16',layer:'date',g:['flowers','date'],name:'Chart Farm rose picking',area:'Wynberg',ll:[-34.0068,18.4472],cost:100,open:['weekday','sat','sun'],costLabel:'Pick-your-own R10 a stem (R12 ready-picked)',hours:'Daily 09:00–16:00 (no picking Aug–Sep)',info:'The only pick-your-own rose garden on the Peninsula, with a tea terrace.',tips:['Same family owns Klondyke Cherry Farm.'],phone:'021 761 0434',web:'https://www.chartfarm.co.za'},
+// ---- MUSEUMS (14) ----
+{id:'M1',layer:'museum',g:['museum','history'],name:'Castle of Good Hope',area:'Cape Town CBD',ll:[-33.9258,18.4278],cost:100,open:['weekday','sat','sun'],costLabel:'R50 pp (R25 student)',hours:'Daily 09:00–16:00 (closed 25 Dec & 1 Jan)',info:'Five bastions and the Military Museum.',tips:['Ask about Key Ceremony times.'],phone:'021 787 1249',web:'https://www.castleofgoodhope.co.za'},
+{id:'M2',layer:'museum',g:['museum','indoor','date'],name:'Museum of Illusions',area:'10 Kloof St, Gardens',ll:[-33.9293,18.4119],cost:500,open:['weekday','sat','sun'],costLabel:'R250 pp (cashless, book a slot)',hours:'Sun–Wed 09:00–20:00 · Thu–Sat 09:00–22:00',info:'60+ optical illusions and photo rooms.',tips:['Just at your R500 limit.'],phone:'021 541 0744',web:'https://moicapetown.co.za'},
+{id:'M3',layer:'museum',g:['museum','free','history','nearhome'],name:'Riebeek Valley Museum',area:'Riebeek-Kasteel',ll:[-33.3855,18.898],cost:0,open:['weekday'],costLabel:'Free (donations)',hours:'Mon–Fri 09:00–16:00',info:'1856 church heritage museum.',tips:['Fits on one home charge.'],phone:'022 448 1584',web:null},
+{id:'M4',layer:'museum',g:['museum','history','nearhome'],name:'West Coast Fossil Park',area:'Langebaanweg',ll:[-32.9554,18.1112],cost:170,open:['weekday','sat','sun'],costLabel:'~R85 pp',hours:'Tue–Fri 09:00–16:00 · Sat–Sun 09:00–15:00 (closed Mon)',info:'5-million-year-old fossils.',tips:['Closed Mondays.'],phone:'022 766 1606',web:'https://fossilpark.org.za/visit'},
+{id:'M5',layer:'museum',g:['museum','free','art'],name:'Zeitz MOCAA',area:'V&A Waterfront',ll:[-33.9085,18.4227],cost:0,open:['weekday','sat','sun'],costLabel:'R350 pp — free Wed 10:00–13:00 with SA ID',hours:'Daily 10:00–18:00',info:'Contemporary African art in a carved grain silo.',tips:['Go on a Wednesday morning.'],phone:'087 350 4777',web:'https://zeitzmocaa.museum'},
+{id:'M6',layer:'museum',g:['museum','free','art'],name:'Rupert Museum',area:'Stellenbosch',ll:[-33.9412,18.8548],cost:0,open:['weekday','sat','sun'],costLabel:'Free',hours:'Tue–Fri 10:00–17:00 · Sat–Sun 10:00–16:00 (closed Mon)',info:'SA modern art and sculpture.',tips:['Free add-on for Day 5.'],phone:'021 888 3344',web:'https://rupertmuseum.org'},
+{id:'M7',layer:'museum',g:['museum','history','free'],name:'Iziko SA Museum',area:'Gardens',ll:[-33.9288,18.415],cost:100,open:['weekday','sat','sun','dec16'],costLabel:'~R50 pp — free on 16 Dec',hours:'Daily 09:00–17:00',info:'Whale Well, Karoo fossils, rock art.',tips:['Free on Wed 16 Dec.'],phone:'021 481 3800',web:'https://www.iziko.org.za'},
+{id:'M8',layer:'museum',g:['museum','art','free'],name:'Iziko National Gallery',area:'Company’s Garden',ll:[-33.9284,18.4173],cost:100,open:['weekday','sat','sun','dec16'],costLabel:'~R50 pp — free on 16 Dec',hours:'Daily 09:00–17:00',info:'Premier SA art museum.',tips:['Free on Wed 16 Dec.'],phone:'021 481 3970',web:'https://www.iziko.org.za'},
+{id:'M9',layer:'museum',g:['museum','history','free'],name:'Bo-Kaap Museum',area:'71 Wale St',ll:[-33.9212,18.4152],cost:60,open:['weekday','sat','dec16'],costLabel:'~R30 pp — free on 16 Dec',hours:'Mon–Sat 09:00–17:00',info:'1760s Cape Malay heritage house.',tips:['Free on Wed 16 Dec.'],phone:'021 481 3938',web:'https://www.iziko.org.za'},
+{id:'M10',layer:'museum',g:['museum','history'],name:'District Six Museum',area:'Buitenkant St',ll:[-33.9277,18.4237],cost:110,open:['weekday','sat'],costLabel:'~R55 pp',hours:'Mon–Sat 09:00–16:00',info:'Memorial to the District Six community.',tips:['Walk from the Castle.'],phone:'021 466 7200',web:'https://www.districtsix.co.za'},
+{id:'M11',layer:'museum',g:['museum','art'],name:'Norval Foundation',area:'Tokai',ll:[-34.0752,18.431],cost:440,open:['weekday','sat','sun'],costLabel:'~R220 pp',hours:'Wed–Mon 10:00–17:00',info:'Art museum and sculpture garden.',tips:['Near Constantia Emporium charger.'],phone:'087 654 5900',web:'https://www.norvalfoundation.org'},
+{id:'M12',layer:'museum',g:['museum','history'],name:'Franschhoek Motor Museum',area:'L’Ormarins, R45',ll:[-33.8648,18.9998],cost:180,open:['weekday','sat','sun'],costLabel:'~R90 pp (pre-book)',hours:'Mon–Fri 10:00–17:00 · Sat–Sun 10:00–16:00',info:'80+ classic and racing cars.',tips:['Book online.'],phone:'021 874 9002',web:'https://www.fmm.co.za'},
+{id:'M13',layer:'museum',g:['museum','art'],name:'Dylan Lewis Sculpture Garden',area:'Stellenbosch',ll:[-33.9565,18.8878],cost:480,open:['weekday','sat'],costLabel:'~R240 pp (book)',hours:'Tue–Sat 08:30–17:00',info:'Bronze sculptures in a fynbos garden.',tips:['Book ahead.'],phone:'021 880 0054',web:'https://www.dylanlewis.com'},
+{id:'M14',layer:'museum',g:['museum','art','free'],name:'Goodman Gallery',area:'Woodstock',ll:[-33.9273,18.448],cost:0,open:['weekday','sat'],costLabel:'Free',hours:'Tue–Fri 09:30–17:30 · Sat 09:30–16:00',info:'Contemporary African art.',tips:['Free.'],phone:'021 462 7573',web:'https://www.goodman-gallery.com'},
+// ---- TASTINGS (14) ----
+{id:'T1',layer:'tasting',g:['tasting','wine','cheese'],e:'🧀',name:'Fairview Wine & Cheese',area:'Paarl',ll:[-33.7705,18.9265],cost:190,open:['weekday','sat','sun'],costLabel:'R95 pp (6 wines + 6 cheeses)',hours:'Daily 09:00–16:00 (closed 25 Dec & 1 Jan)',info:'Goat Tower wine and cheese farm.',sister:'R45 cheese-only tasting + bakery.',tips:['Next to Spice Route.'],phone:'021 863 2450',web:'https://www.fairview.co.za'},
+{id:'T2',layer:'tasting',g:['tasting','wine','nearhome'],e:'🍷',name:'Groote Post',area:'Darling',ll:[-33.4852,18.4095],cost:130,open:['weekday','sat','sun'],costLabel:'R65 pp, 6 wines · home charge only',hours:'Mon–Fri 08:00–17:00 · Sat–Sun 10:00–16:00',info:'Darling Hills wine farm.',sister:'Hilda’s Kitchen platter & coffee.',tips:['Single home charge.'],phone:'022 492 2825',web:'https://grootepost.co.za'},
+{id:'T3',layer:'tasting',g:['tasting','gin','nearhome'],e:'🍸',name:'Poetic License Distillery',area:'Velddrif',ll:[-32.7765,18.1635],cost:200,open:['weekday','sat'],costLabel:'Gin tasting ~R100 pp',hours:'Weekdays & Sat — book',info:'Local craft gin down the road.',sister:'Mocktails & Bokkomlaan coffee.',tips:['Pair with Rocherpan (Day 8).'],phone:'022 125 0568',web:'https://poeticlicensedistillery.co.za'},
+{id:'T4',layer:'tasting',g:['tasting','wine'],e:'🍷',name:'Perdeberg Cellar',area:'Paarl (off R45)',ll:[-33.6615,18.886],cost:150,open:['weekday','sat','sun'],costLabel:'Wine & candy-floss pairings from ~R75 pp',hours:'Mon–Sat 09:00–17:00 · Sun 10:00–16:00',info:'Playful pairings right off the R45.',sister:'Non-alcoholic candy-floss pairing.',tips:['On the way to Paarl.'],phone:'021 869 8244',web:'https://perdeberg.co.za'},
+{id:'T5',layer:'tasting',g:['tasting','wine','cheese','chocolate'],e:'🧀',name:'Vrede en Lust',area:'Simondium',ll:[-33.835,18.9475],cost:220,open:['weekday','sat','sun'],costLabel:'Cheese/Lindt pairings from ~R110 pp',hours:'Daily 10:00–17:00',info:'Estate with cheese and chocolate pairings.',sister:'Lindt chocolate & iced coffee.',tips:['Near Wilderer.'],phone:'021 874 1611',web:'https://www.vnl.co.za'},
+{id:'T6',layer:'tasting',g:['tasting','milkshake'],e:'🥤',name:'De Wilde Vy milkshake flight',area:'Signal Gun, Durbanville',ll:[-33.8165,18.6188],cost:200,open:['weekday','sat','sun'],costLabel:'3-jar flight ~R95–R115',hours:'Tue–Sun 09:00–17:00',info:'Gourmet milkshake flight on a wine farm.',sister:'Zero-alcohol flight.',tips:['Near Cool Runnings (Day 2).'],phone:'021 976 7343',web:'https://www.wildevybistro.com'},
+{id:'T7',layer:'tasting',g:['tasting','milkshake','date'],e:'🥤',name:'Gibson’s Burgers & Shakes',area:'V&A Waterfront',ll:[-33.9042,18.4202],cost:180,open:['weekday','sat','sun'],costLabel:'Shakes from ~R75',hours:'Daily 11:00–22:00',info:'Guinness record for most milkshake varieties — the “world-record milkshake menu” reel.',sister:'100+ alcohol-free shakes.',tips:['Pair with free Wednesday at Zeitz.'],phone:'087 357 3465',web:'https://gibsonsburgers.co.za'},
+{id:'T8',layer:'tasting',g:['tasting','chocolate','wine'],e:'🍫',name:'Spice Route',area:'Paarl',ll:[-33.7678,18.9212],cost:130,open:['weekday','sat','sun'],costLabel:'Chocolate tasting ~R65 pp',hours:'Daily 09:00–17:00',info:'Chocolate, wine, gin and biltong village.',sister:'Chocolate & gelato tasting.',tips:['Next to Fairview.'],phone:'021 863 5200',web:'https://www.spiceroutewines.co.za'},
+{id:'T9',layer:'tasting',g:['tasting','chocolate','wine'],e:'🍫',name:'Waterford Estate',area:'Stellenbosch',ll:[-33.9975,18.8672],cost:370,open:['weekday','sat'],costLabel:'Wine & chocolate ~R185 pp',hours:'Mon–Sat 10:00–17:00',info:'The original wine & chocolate pairing.',sister:'Chocolates & espresso.',tips:['Book ahead.'],phone:'021 880 5300',web:'https://www.waterfordestate.co.za'},
+{id:'T10',layer:'tasting',g:['tasting','chocolate'],e:'🍫',name:'Huguenot Chocolates',area:'Franschhoek',ll:[-33.9112,19.1202],cost:150,open:['weekday','sat','sun'],costLabel:'Chocolate demo ~R75 pp',hours:'Daily 09:00–17:00',info:'30-min Belgian chocolate demo.',sister:'Alcohol-free.',tips:[],phone:'021 876 4096',web:'https://huguenotchocolates.com'},
+{id:'T11',layer:'tasting',g:['tasting','chocolate','date'],e:'🍫',name:'Honest Chocolate Café',area:'Wale St, CBD',ll:[-33.9228,18.4176],cost:160,open:['weekday','sat','sun'],costLabel:'~R65–R95 pp',hours:'Daily 09:00–18:00',info:'Bean-to-bar café with a hidden courtyard.',sister:'Alcohol-free.',tips:['Near Revved Up & Bo-Kaap.'],phone:'076 765 8306',web:'https://honestchocolate.co.za'},
+{id:'T12',layer:'tasting',g:['tasting','gin'],e:'🍸',name:'Wilderer Distillery',area:'Simondium',ll:[-33.8315,18.949],cost:190,open:['weekday','sat','sun'],costLabel:'~R95 pp',hours:'Daily 09:00–17:00',info:'Gin and grappa tastings.',sister:'Flammkuchen & botanical spritz.',tips:[],phone:'021 863 4367',web:'https://wilderer.co.za'},
+{id:'T13',layer:'tasting',g:['tasting','gin'],e:'🍸',name:'Pienaar & Son',area:'Makers Landing, V&A',ll:[-33.903,18.431],cost:220,open:['weekday','sat','sun'],costLabel:'~R110 pp',hours:'Thu–Sun 10:00–18:00',info:'Craft gin at Makers Landing.',sister:'Food hall & craft sodas.',tips:['Thu–Sun only.'],phone:'072 759 9928',web:'https://pienaarandson.co.za'},
+{id:'T14',layer:'tasting',g:['tasting','gin'],e:'🍸',name:'Hope Distillery',area:'Gardens',ll:[-33.9288,18.4125],cost:240,open:['weekday','sat'],costLabel:'~R120 pp',hours:'Tue–Sat 10:00–17:00',info:'Small-batch gin flights.',sister:'Zero-proof flights.',tips:['Near Museum of Illusions.'],phone:'021 447 1950',web:'https://www.hopedistillery.co.za'}
+];
+const SBY={};S.forEach(s=>{SBY[s.id]=s;s.g=s.g||[];if(s.layer==='core')s.g=['core'];});
+
+const EV=[
+ {id:'EV1',name:'SAEV Charge — Richmond Park',kw:'4× 120 kW',st:'LIVE',rate:3.49,rl:'R3.49/kWh (pilot site)',ll:[-33.8448,18.5377],note:'Checked: pilot site with four 120 kW chargers at R3.49/kWh (EWN, Sep 2026). Mon–Sun 07:00–18:00 per your plan; SAEV app.',ok:1},
+ {id:'EV2',name:'SAEV Charge — Paarl',kw:'2× 120 kW',st:'LIVE',rate:3.49,rl:'SAEV rate — confirm in app',ll:[-33.7294,18.9675],note:'From Gemini’s list (RIVO Quarters, 32 Market St). SAEV says R3.49 is exclusive to Richmond Park, so expect a different rate here.'},
+ {id:'EV3',name:'Weskus Mall, Vredenburg',kw:'80 kW',st:'LIVE',rate:7.35,rl:'R7.35/kWh',ll:[-32.9213,17.9872],note:'Home backup, 3 km away. ChargePocket app.'},
+ {id:'EV4',name:'Canal Walk',kw:'150 kW',st:'LIVE',rate:7.0,rl:'R7.00/kWh',ll:[-33.893,18.512],note:'Entrance 11, lower level.'},
+ {id:'EV5',name:'Tygervalley Centre',kw:'150 kW',st:'LIVE',rate:7.0,rl:'R7.00/kWh',ll:[-33.8732,18.6345],note:'Next to Cool Runnings.'},
+ {id:'EV6',name:'Somerset Mall',kw:'150 kW',st:'LIVE',rate:7.0,rl:'R7.00–R8.24/kWh',ll:[-34.085,18.824],note:'07:00–21:00. Near Total Ninja SW & Blue Rock.'},
+ {id:'EV7',name:'Observatory charger (near Total Ninja)',kw:'50 kW',st:'LIVE',rate:7.5,rl:'R7.50/kWh',ll:[-33.9345,18.472],note:'Gemini called this “Riverlands Mall” — check the exact site in PlugShare.'},
+ {id:'EV8',name:'TotalEnergies Piketberg',kw:'60 kW',st:'LIVE',rate:5.88,rl:'R5.88–R7.00/kWh',ll:[-32.905,18.758],note:'24/7 hub for Ceres / Bird Island days.'},
+ {id:'EV9',name:'Mountain Mill, Worcester',kw:'60 kW',st:'LIVE',rate:5.88,rl:'R5.88/kWh',ll:[-33.635,19.463],note:'Breede Valley hub.'},
+ {id:'EV10',name:'Gardens Centre',kw:'60 kW',st:'LIVE',rate:5.88,rl:'R5.88/kWh',ll:[-33.9333,18.419],note:'Near Labia, Museum of Illusions.'},
+ {id:'EV11',name:'Constantia Emporium',kw:'60 kW',st:'LIVE',rate:5.88,rl:'R5.88/kWh',ll:[-34.027,18.444],note:'Day 6 top-up; Jaftha’s & Chart Farm nearby.'},
+ {id:'EV12',name:'Stellenbosch Square',kw:'60 kW',st:'LIVE',rate:5.88,rl:'R5.88/kWh',ll:[-33.972,18.843],note:'Day 5 hub.'},
+ {id:'EV13',name:'Eskom Brackenfell',kw:'60 kW',st:'LIVE',rate:5.88,rl:'R5.88/kWh',ll:[-33.872,18.685],note:'Northern suburbs.'},
+ {id:'EV14',name:'Engen Paarl N1',kw:'60 kW',st:'LIVE',rate:7.35,rl:'R7.35/kWh',ll:[-33.748,18.976],note:'24/7 highway hub.'},
+ {id:'EV15',name:'V&A Silo District',kw:'60 kW',st:'LIVE',rate:7.35,rl:'R7.35/kWh',ll:[-33.908,18.422],note:'Near Zeitz, Gibson’s.'},
+ {id:'EV16',name:'Caledon Engen N2',kw:'60 kW',st:'LIVE',rate:7.35,rl:'R7.35/kWh',ll:[-34.234,19.423],note:'Overberg.'},
+ {id:'EV17',name:'Peregrine Farm Stall, Elgin',kw:'30 kW',st:'LIVE',rate:7.35,rl:'R7.35/kWh',ll:[-34.156,19.041],note:'Slow backup at Elgin.'},
+ {id:'EV18',name:'Whale Coast Mall, Hermanus',kw:'60 kW',st:'LIVE',rate:7.35,rl:'R7.35/kWh',ll:[-34.41,19.21],note:'Overberg coast.'},
+ {id:'EV19',name:'Paarl Mall',kw:'50 kW',st:'CAUTION',rate:7.5,rl:'R7.50/kWh',ll:[-33.754,18.975],note:'Slower — prefer SAEV Paarl.'},
+ {id:'EV20',name:'Willowbridge',kw:'150 kW',st:'CAUTION',rate:7.35,rl:'R7.35/kWh',ll:[-33.862,18.635],note:'Faults reported — use Tygervalley.'},
+ {id:'EV21',name:'De Zwartland, Malmesbury',kw:'100 kW',st:'SOON',rate:0,rl:'Not live',ll:[-33.461,18.727],note:'Coming soon — don’t rely on it.'}
+];
+const EBY={};EV.forEach(e=>EBY[e.id]=e);
+
+const KIT=[
+ ['k1','Wild Card confirmation saved offline + printed glovebox copy'],
+ ['k2','Both original SA IDs / licences (needed at SANParks & CapeNature)'],
+ ['k3','Install SAEV Charge, ChargePocket & Rubicon apps; check PlugShare'],
+ ['k4','Book Hoogwater on Quicket (opens 16 Dec, cashless)','https://www.quicket.co.za/events/411090-hoogwater-fruit-experience/'],
+ ['k5','Book SAAO Open Night on Quicket','https://www.quicket.co.za/events/409971-cape-town-open-nights/'],
+ ['k6','Book Taalmonument stargazing (12 Dec or 8 Jan)','https://taalmuseum.co.za'],
+ ['k7','Book Tweede Tol & Rocherpan Wild Card slots on CapeNature','https://booking.capenature.co.za'],
+ ['k8','Book Bloc 11 free Saturday 10:00 class','https://www.bloc11.co.za'],
+ ['k9','Buy Cool Runnings 3-ride pack online (R297)','https://coolrunnings.capetown/pricing'],
+ ['k10','Closed-toe shoes for Total Ninja / karting; keep grip socks'],
+ ['k11','Jonkershoek early; Cape Point before Boulders'],
+ ['k12','Confirm tasting days with Elrie’s sister; cooler box + ice bricks'],
+ ['k13','Register Wild Card at Chapman’s Peak toll office (R58 vs R68)'],
+ ['k14','Check opening days for reel spots (Revved Up closed Sun, Glowing Rooms closed Mon, karting weekends)']
+];
+
+const DATES=[['2026-12-12','Sat 12 Dec',6,1,'Taal stargazing · SAAO open night'],['2026-12-13','Sun 13 Dec',0,1,'Elgin full market'],['2026-12-14','Mon 14 Dec',1,1,'Fossil Park closed'],['2026-12-15','Tue 15 Dec',2,1,''],['2026-12-16','Wed 16 Dec',3,1,'Hoogwater opens · Iziko free · Zeitz free 10–13'],['2026-12-17','Thu 17 Dec',4,1,''],['2026-12-18','Fri 18 Dec',5,1,''],['2027-01-01','Fri 1 Jan',5,2,'New Year: Taal, Castle, Fairview closed'],['2027-01-02','Sat 2 Jan',6,2,'Bloc 11 class · Elgin market'],['2027-01-03','Sun 3 Jan',0,2,'Elgin market'],['2027-01-04','Mon 4 Jan',1,2,'Fossil Park closed'],['2027-01-05','Tue 5 Jan',2,2,''],['2027-01-06','Wed 6 Jan',3,2,'Hoogwater · Zeitz free 10–13'],['2027-01-07','Thu 7 Jan',4,2,''],['2027-01-08','Fri 8 Jan',5,2,'Taal stargazing'],['2027-01-09','Sat 9 Jan',6,2,'SAAO open night · Bloc 11 class']].map(a=>({date:a[0],label:a[1],dow:a[2],win:a[3],note:a[4]}));
+
+// ===================== STATE =====================
+const KEY='wc_ev_atlas_vredenburg_v10';
+const DEF={tab:'plan',sheet:'half',layers:{core:1,date:1,bonus:1,museum:1,tasting:1,ev:1,rings:1},open:'any',comp:'all',day:'ALL',xcat:'all',taal:'stargazing',cool:'pack3',fruit:'hoogwater',polka:1,homeElec:0,wcExtra:0,range:270,buffer:.15,mapStyle:'sat',tariff:'route',tiers:{},done:{},star:{},planner:{},custom:[],kit:{},evf:'all'};
+let st=load();
+function load(){
+  const fresh=JSON.parse(JSON.stringify(DEF));
+  try{
+    let raw=localStorage.getItem(KEY);
+    if(raw){const p=JSON.parse(raw);return {...fresh,...p,layers:{...fresh.layers,...(p.layers||{})}};}
+    const old=localStorage.getItem('wc_ev_atlas_vredenburg_v9_ninja');
+    if(old){const o=JSON.parse(old);return {...fresh,done:o.completed||{},star:o.shortlist||{},planner:o.planner||{},custom:o.customStops||[],kit:o.checklist||{},tiers:o.selectedTiers||{},range:o.evRange||270,buffer:o.evBuffer||.15,tariff:o.evTariff||7.35,taal:o.taalMode||'stargazing',cool:o.coolMode||'pack3',fruit:o.fruitMode||'hoogwater',polka:o.polkaGolf===false?0:1,wcExtra:o.wcExtraVisits||0};}
+  }catch(e){}
+  return fresh;
+}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}}
+
+
+// ===================== FIREBASE SETTINGS — paste your config here =====================
+// Firebase console → Project settings → Your apps → Web app → "firebaseConfig". Replace the whole object below.
+const FIREBASE_CONFIG = {
+  apiKey: "AIzaSyAlQq0ta9gfsAlacTGWSl8AOLoMfg4c01E",
+  authDomain: "dec-2026-d3e80.firebaseapp.com",
+  databaseURL: "https://dec-2026-d3e80-default-rtdb.europe-west1.firebasedatabase.app",
+  projectId: "dec-2026-d3e80",
+  storageBucket: "dec-2026-d3e80.firebasestorage.app",
+  messagingSenderId: "531854353725",
+  appId: "1:531854353725:web:329a69b9518729a2d3d154"
+};
+// ======================================================================================
+const TRIP=(()=>{let t=null;const m=location.hash.match(/trip=([a-z0-9]{12,40})/i);if(m){t=m[1].toLowerCase();try{localStorage.setItem('wc_trip_code',t)}catch(e){}}else{try{t=localStorage.getItem('wc_trip_code')}catch(e){}}return t})();
+const fbReady=()=>!!TRIP&&!/PASTE/.test(FIREBASE_CONFIG.databaseURL||'PASTE');
+const loadJs=u=>new Promise((ok,no)=>{const sc=document.createElement('script');sc.src=u;sc.onload=ok;sc.onerror=no;document.head.append(sc)});
+async function getFirebase(){
+  if(!fbReady())return null;
+  try{const v='10.12.2';await loadJs(`https://www.gstatic.com/firebasejs/${v}/firebase-app-compat.js`);await loadJs(`https://www.gstatic.com/firebasejs/${v}/firebase-database-compat.js`);}catch(e){return null}
+  const app=firebase.apps.length?firebase.app():firebase.initializeApp(FIREBASE_CONFIG);const fdb=app.database();const root='trips/'+TRIP+'/';
+  let wasLive=false;fdb.ref('.info/connected').on('value',x=>{if(x.val()){wasLive=true;if(syncMode!=='err')syncState('live')}else if(wasLive&&syncMode!=='err')syncState('slow')});
+  const wrap=e=>({code:/permission/i.test(String(e&&(e.code||e.message)))?'invalid_argument':'unavailable',message:String(e&&e.message)});
+  return {
+    doc:p=>{const r=fdb.ref(root+p);return {set:v=>r.set(JSON.parse(JSON.stringify(v))),delete:()=>r.remove(),onSnapshot:(n,err)=>{r.on('value',x=>n({exists:x.exists(),data:()=>x.val()||{},metadata:{fromCache:false}}),e=>err&&err(wrap(e)));return()=>r.off()}}},
+    collection:c=>{const r=fdb.ref(root+c);return {onSnapshot:(n,err)=>{r.on('value',x=>{const v=x.val()||{};const docs=Object.keys(v).map(k=>({id:k,data:()=>v[k]}));n({docs,size:docs.length,empty:!docs.length,metadata:{fromCache:false}})},e=>err&&err(wrap(e)));return()=>r.off()}}}
+  };
+}
+
+// ===================== LIVE SYNC (shared between both phones) =====================
+let db=null,syncMode='connecting';const pend={},chain={};
+const SET_KEYS=['taal','cool','fruit','polka','wcExtra','homeElec','tariff','range','buffer'];
+const localSnap=JSON.parse(JSON.stringify(st));
+function qw(path,fn){chain[path]=(chain[path]||Promise.resolve()).then(fn).catch(e=>syncState('err',e))}
+function pushDone(id){if(!db)return;const v=st.done[id]?{...st.done[id]}:null;qw('done/'+id,()=>v?db.doc('done/'+id).set(v):db.doc('done/'+id).delete())}
+function pushStar(id){if(!db)return;const v=!!st.star[id];qw('star/'+id,()=>v?db.doc('star/'+id).set({on:1}):db.doc('star/'+id).delete())}
+function pushSlice(name,build){if(!db)return;clearTimeout(pend[name]);pend[name]=setTimeout(()=>{const body=build();qw('trip/'+name,()=>db.doc('trip/'+name).set(body).finally(()=>{pend[name]=0}))},350)}
+const pushPlan=()=>pushSlice('plan',()=>({planner:{...st.planner},custom:[...st.custom]}));
+const pushKit=()=>pushSlice('kit',()=>({kit:{...st.kit}}));
+const pushSettings=()=>pushSlice('settings',()=>{const o={};SET_KEYS.forEach(k=>o[k]=st[k]);o.tiers={...st.tiers};return o});
+function pushAll(oldDone,oldStar){new Set([...Object.keys(oldDone||{}),...Object.keys(st.done)]).forEach(pushDone);new Set([...Object.keys(oldStar||{}),...Object.keys(st.star)]).forEach(pushStar);pushPlan();pushKit();pushSettings()}
+function syncState(m,e){syncMode=m;const el=document.getElementById('sync');if(!el)return;
+  const map={live:['● Live','rgba(52,211,153,.14)','#34d399'],connecting:['Connecting…','rgba(255,255,255,.08)','#9fb0aa'],slow:['Offline · will sync','rgba(251,191,36,.15)','#fbbf24'],err:['Sync stopped','rgba(251,113,133,.15)','#fb7185'],local:['This phone only','rgba(255,255,255,.08)','#9fb0aa']}[m];
+  el.textContent=map[0];el.style.background=map[1];el.style.color=map[2];
+  if(m==='err'&&e&&e.code==='invalid_argument')toast('Sync blocked: check the Firebase database rules');}
+let rq=0;function rerender(){if(rq)return;rq=requestAnimationFrame(()=>{rq=0;save();renderAll();const dw=document.getElementById('drawer');if(dw.classList.contains('on')&&SBY[dw.dataset.id]&&!dw.contains(document.activeElement))openStop(SBY[dw.dataset.id])})}
+async function startSync(){
+  let d=await getFirebase();if(!d){try{const c=window.claude;d=c&&c.use?await c.use('db'):null}catch(e){d=null}}
+  if(!d){syncState('local');return}
+  db=d;syncState('connecting');
+  const timer=setTimeout(()=>{if(syncMode==='connecting')syncState('slow')},10000);
+  const ok=s=>{if(s&&s.metadata&&!s.metadata.fromCache){clearTimeout(timer);if(syncMode!=='err')syncState('live')}};
+  const fail=e=>{clearTimeout(timer);syncState('err',e)};
+  db.collection('done').onSnapshot(s=>{const m={};s.docs.forEach(x=>{m[x.id]={...x.data()}});st.done=m;ok(s);rerender()},fail);
+  db.collection('star').onSnapshot(s=>{const m={};s.docs.forEach(x=>{m[x.id]=1});st.star=m;ok(s);rerender()},fail);
+  db.doc('trip/plan').onSnapshot(s=>{ok(s);if(pend.plan)return;const v=s.exists?s.data():{};st.planner={...(v.planner||{})};st.custom=[...(v.custom||[])];rerender()},fail);
+  db.doc('trip/kit').onSnapshot(s=>{ok(s);if(pend.kit)return;const v=s.exists?s.data():{};st.kit={...(v.kit||{})};rerender()},fail);
+  db.doc('trip/settings').onSnapshot(s=>{ok(s);if(pend.settings)return;const v=s.exists?s.data():DEF;SET_KEYS.forEach(k=>{st[k]=v[k]!=null?v[k]:DEF[k]});st.tiers={...(v.tiers||{})};rerender()},fail);
+}
+function hasLocalProgress(){const l=localSnap;return Object.keys(l.done||{}).length+Object.keys(l.star||{}).length+Object.keys(l.planner||{}).length+(l.custom||[]).length+Object.keys(l.kit||{}).length>0}
+
+// ===================== HELPERS =====================
+const $=id=>document.getElementById(id);
+const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const R=n=>'R'+Math.round(n).toLocaleString('en-ZA').replace(/ |,/g,',').replace(/\s/g,',');
+function toast(m){const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove('on'),2200)}
+function kmBetween(a,b){const r=Math.PI/180,dl=(b[0]-a[0])*r,dg=(b[1]-a[1])*r;const h=Math.sin(dl/2)**2+Math.cos(a[0]*r)*Math.cos(b[0]*r)*Math.sin(dg/2)**2;return Math.round(6371*2*Math.atan2(Math.sqrt(h),Math.sqrt(1-h))*1.25)}
+const gmaps=ll=>`https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(HOME.addr)}&destination=${ll[0]},${ll[1]}&travelmode=driving`;
+const gsat=ll=>`https://www.google.com/maps/@?api=1&map_action=map&center=${ll[0]},${ll[1]}&zoom=16&basemap=satellite`;
+const gmapsLoop=lls=>`https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(HOME.addr)}&destination=${encodeURIComponent(HOME.addr)}&waypoints=${encodeURIComponent(lls.map(l=>l[0]+','+l[1]).join('|'))}&travelmode=driving`;
+function stopCost(s){if(s.tiers){const t=s.tiers[st.tiers[s.id]||0]||s.tiers[0];return t.c}return s.cost}
+function priceTag(s){const c=stopCost(s);if(c==null)return '<span class="tg t-km">price on request</span>';if(c===0)return '<span class="tg t-fit">free</span>';return c<=500?`<span class="tg t-fit">${R(c)} for 2</span>`:`<span class="tg t-spl">${R(c)} · splurge</span>`}
+function dayStops(d){return d.stops.map(id=>SBY[id]).filter(s=>!s.fruit||s.fruit===st.fruit)}
+function dayKm(d){return d.id==='D3'&&st.fruit==='klondyke'?d.kmAlt:d.km}
+function isOpenFilter(s){if(st.open==='any')return true;return (s.open||[]).includes(st.open)}
+function passComp(id){const d=!!st.done[id];return st.comp==='all'||(st.comp==='done'?d:!d)}
+
+// ===================== EV + BUDGET MATHS =====================
+function rateFor(d){if(st.tariff!=='route')return st.tariff;if(!d)return 5.88;return d.id==='D3'&&st.fruit==='klondyke'?(d.rateAlt||d.rate):d.rate}
+function ev(km,hubKw,rate){rate=rate==null?rateFor(null):rate;
+  const kwhKm=BATT/st.range,trip=km*kwhKm,usable=BATT*(1-st.buffer);
+  const dc=Math.max(0,trip-usable);
+  const avgKw=Math.min(hubKw||60,MAXDC)*0.65;
+  return {km,dc:Math.round(dc*10)/10,cost:Math.round(dc*rate),rate,mins:dc>0?Math.max(10,Math.round(dc/avgKw*60)+5):0,stops:dc===0?0:(dc<=28?1:2),homePct:dc===0?Math.max(0,Math.round((1-km/st.range)*100)):Math.round(st.buffer*100),homeCost:Math.round((trip-dc)*HOME_RATE)};
+}
+function dayAct(id){
+  if(id==='D1')return 170+(SBY.C2.tiers[st.tiers.C2||0].c)+(st.taal==='stargazing'?80:50);
+  if(id==='D2')return st.cool==='pack3'?297:216;
+  if(id==='D3')return st.fruit==='hoogwater'?250:270;
+  if(id==='D4')return 250;if(id==='D5')return 130+(st.polka?60:0);if(id==='D6')return 100;return 0;
+}
+function budget(){
+  let act=0,dc=0,home=0,extras=0,unknown=0;
+  DAYS.forEach(d=>{act+=dayAct(d.id);const e=ev(dayKm(d),d.hubKw,rateFor(d));dc+=e.cost;home+=e.homeCost});
+  Object.keys(st.star).forEach(id=>{const s=SBY[id];if(!s||s.layer==='core')return;const c=stopCost(s);if(c==null)unknown++;else extras+=c});
+  const total=WC_COST+act+dc+extras+(st.homeElec?home:0);
+  return {act,dc,home,extras,unknown,total};
+}
+
+// ===================== MAP (self-drawn, no external tiles) =====================
+const MERC=lat=>Math.log(Math.tan(Math.PI/4+lat*Math.PI/360))*180/Math.PI;
+const P=ll=>[ll[1],-MERC(ll[0])];
+const LAND=[[-31.5,18.08],[-31.8,18.2],[-32.09,18.31],[-32.31,18.34],[-32.5,18.30],[-32.68,18.23],[-32.76,18.13],[-32.76,18.03],[-32.72,17.97],[-32.77,17.90],[-32.81,17.885],[-32.83,17.845],[-32.9,17.86],[-32.97,17.88],[-33.03,17.92],[-33.02,17.95],[-33.0,18.0],[-33.01,18.05],[-33.07,18.035],[-33.12,18.07],[-33.18,18.11],[-33.22,18.15],[-33.19,18.10],[-33.14,18.052],[-33.09,18.01],[-33.07,17.99],[-33.08,17.96],[-33.12,17.955],[-33.2,18.02],[-33.3,18.12],[-33.345,18.15],[-33.45,18.26],[-33.55,18.33],[-33.72,18.43],[-33.80,18.455],[-33.86,18.48],[-33.90,18.462],[-33.905,18.43],[-33.90,18.40],[-33.92,18.375],[-33.955,18.375],[-34.005,18.34],[-34.045,18.355],[-34.08,18.355],[-34.105,18.355],[-34.14,18.32],[-34.2,18.37],[-34.27,18.41],[-34.357,18.497],[-34.3,18.47],[-34.195,18.44],[-34.14,18.43],[-34.105,18.47],[-34.08,18.55],[-34.075,18.70],[-34.115,18.82],[-34.16,18.86],[-34.24,18.84],[-34.30,18.81],[-34.35,18.82],[-34.385,18.83],[-34.378,18.89],[-34.365,18.93],[-34.345,19.03],[-34.40,19.15],[-34.42,19.24],[-34.5,19.35],[-34.58,19.34],[-34.63,19.29],[-34.70,19.50],[-34.80,19.90],[-34.83,20.0],[-34.7,20.7],[-31.0,20.7],[-31.0,18.0]];
+const ROADS=[
+ [[-32.78,18.16],[-32.99,18.13],[-33.30,18.22],[-33.57,18.40],[-33.72,18.45],[-33.82,18.50],[-33.905,18.47]],
+ [[-32.9055,17.989],[-32.99,18.13],[-33.065,18.35],[-33.46,18.73],[-33.73,18.96]],
+ [[-32.9055,17.989],[-32.78,18.16],[-32.85,18.35],[-32.905,18.76]],
+ [[-32.905,18.76],[-33.15,18.66],[-33.46,18.73],[-33.89,18.52]],
+ [[-33.92,18.45],[-33.89,18.63],[-33.75,18.97],[-33.72,19.10],[-33.64,19.44]],
+ [[-33.94,18.48],[-33.97,18.60],[-34.08,18.85],[-34.14,18.95],[-34.15,19.03],[-34.24,19.21],[-34.23,19.43]],
+ [[-34.16,18.86],[-34.30,18.815],[-34.37,18.92],[-34.34,19.03],[-34.24,19.21]],
+ [[-33.73,18.96],[-33.81,18.86],[-33.935,18.86],[-34.08,18.85]],
+ [[-33.64,19.01],[-33.57,19.14],[-33.41,19.20],[-33.37,19.31],[-33.32,19.58]],
+ [[-33.46,18.73],[-33.29,19.04],[-33.41,19.20]],[[-32.905,18.76],[-33.01,19.0],[-33.29,19.04]],
+ [[-33.94,18.47],[-34.10,18.47],[-34.19,18.44],[-34.357,18.497]],
+ [[-32.9055,17.989],[-33.0,18.02],[-33.09,18.04]],
+ [[-33.75,18.97],[-33.86,19.05],[-33.91,19.12]],[[-32.85,18.35],[-32.31,18.40],[-32.09,18.31]]
+];
+const TOWNS=[['Vredenburg',-32.868,17.99],['Saldanha',-33.0,17.96],['Langebaan',-33.08,18.06],['Velddrif',-32.76,18.20],['Darling',-33.38,18.38],['Malmesbury',-33.46,18.76],['Piketberg',-32.90,18.80],['Paarl',-33.70,18.99],['Stellenbosch',-33.93,18.89],['Cape Town',-33.93,18.40],['Somerset West',-34.05,18.86],['Franschhoek',-33.91,19.15],['Worcester',-33.64,19.50],['Ceres',-33.36,19.35],['Hermanus',-34.39,19.27],['Grabouw',-34.17,19.07],['Lambert’s Bay',-32.09,18.38],['Simon’s Town',-34.19,18.40]];
+
+const mapEl=$('map'),world=$('world'),pinsEl=$('pins');
+let view={cx:0,cy:0,s:300};
+const NS='http://www.w3.org/2000/svg';
+function pathD(lls,close){return lls.map((ll,i)=>{const p=P(ll);return (i?'L':'M')+p[0].toFixed(4)+' '+p[1].toFixed(4)}).join('')+(close?'Z':'')}
+function svgEl(t,a){const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);return e}
+const gTerrain=svgEl('g',{}),gTiles=svgEl('g',{}),gBase=svgEl('g',{}),gRings=svgEl('g',{}),gRoutes=svgEl('g',{});
+world.append(gTerrain,gTiles,gBase,gRings,gRoutes);
+const landPath=svgEl('path',{d:pathD(LAND,1),fill:'#2f4a35',stroke:'rgba(255,255,255,.35)','stroke-width':1,'vector-effect':'non-scaling-stroke'});gBase.append(landPath);
+ROADS.forEach(r=>gBase.append(svgEl('path',{d:pathD(r),fill:'none',stroke:'rgba(255,236,190,.42)','stroke-width':1.4,'vector-effect':'non-scaling-stroke','stroke-linejoin':'round'})));
+
+// ---------- painted natural-colour terrain (used where satellite photos can't load) ----------
+const TB={n:-31.55,s:-35.05,w:17.55,e:20.3};
+const RIDGES=[[1,3,[[-33.952,18.39],[-33.965,18.425]]],[.55,2.2,[[-33.98,18.41],[-34.03,18.40],[-34.09,18.40],[-34.15,18.42],[-34.24,18.44],[-34.32,18.47]]],[1,4,[[-33.97,18.97],[-34.04,18.98],[-34.10,19.0],[-34.18,18.95],[-34.27,18.88]]],[.75,3,[[-34.26,18.9],[-34.31,18.96],[-34.33,19.06]]],[.9,3,[[-33.92,18.94],[-33.99,18.99]]],[.8,2,[[-33.865,18.92]]],[.9,4,[[-33.86,19.05],[-33.93,19.12],[-34.0,19.16]]],[1,4,[[-33.58,19.04],[-33.68,19.08],[-33.80,19.1]]],[.95,4,[[-33.42,19.24],[-33.53,19.3],[-33.66,19.36]]],[1,5,[[-32.85,19.05],[-33.0,19.1],[-33.18,19.15],[-33.36,19.16]]],[.45,2,[[-33.74,18.93]]],[.55,2.5,[[-33.36,18.86],[-33.42,18.87]]],[.6,3,[[-32.76,18.69],[-32.96,18.72]]],[.9,5,[[-33.78,19.6],[-33.88,19.95],[-33.95,20.2]]],[1,7,[[-32.2,19.0],[-32.6,19.1]]],[.8,4,[[-34.03,19.45],[-34.1,19.85]]],[.6,3,[[-34.38,19.3],[-34.45,19.5]]],[.3,1.5,[[-32.97,17.93]]],[.32,2,[[-33.09,17.98],[-33.12,17.99]]],[.25,1.5,[[-32.92,18.0]]],[.5,3,[[-34.15,19.15],[-34.2,19.3]]]];
+const URBAN=[[-33.93,18.52,9],[-33.88,18.63,6],[-34.0,18.58,7],[-33.74,18.97,3.5],[-33.93,18.86,3],[-34.08,18.85,4],[-32.91,17.99,2.5],[-33.01,17.95,2],[-33.64,19.45,3],[-33.47,18.73,2],[-34.41,19.24,2.5],[-33.82,18.5,3.5]];
+const LAKES=[[-34.05,19.24,.07,.03],[-33.345,19.05,.035,.02],[-33.47,18.98,.02,.012],[-32.32,18.36,.02,.03],[-33.17,18.10,.02,.06]];
+const SANDS=[[-33.58,18.43,4],[-34.03,18.62,6],[-32.62,18.28,2],[-34.22,18.47,2]];
+function paintTerrain(){
+  const p0=P([TB.n,TB.w]),p1=P([TB.s,TB.e]),sx=p1[0]-p0[0],sy=p1[1]-p0[1];
+  const W=1100,H=Math.round(W*sy/sx),pxKm=W/sx/93;
+  const px=ll=>{const p=P(ll);return [(p[0]-p0[0])/sx*W,(p[1]-p0[1])/sy*H]};
+  const mk=()=>{const c=document.createElement('canvas');c.width=W;c.height=H;return [c,c.getContext('2d',{willReadFrequently:true})]};
+  const poly=(g,lls,close)=>{g.beginPath();lls.forEach((ll,i)=>{const q=px(ll);i?g.lineTo(q[0],q[1]):g.moveTo(q[0],q[1])});if(close)g.closePath()};
+  const [,m]=mk();m.fillStyle='#fff';poly(m,LAND,1);m.fill();m.globalCompositeOperation='destination-out';
+  LAKES.forEach(([la,lo,rx,ry])=>{const q=px([la,lo]);m.beginPath();m.ellipse(q[0],q[1],rx/sx*W,ry/sy*H*1.2,0,0,7);m.fill()});
+  const [,sh]=mk();sh.strokeStyle='#fff';sh.lineJoin='round';[[30,.06],[18,.1],[10,.18],[5,.3],[2,.5]].forEach(([w,a])=>{sh.globalAlpha=a;sh.lineWidth=w;poly(sh,LAND,1);sh.stroke()});
+  const blobs=(g,list,scale)=>{g.globalCompositeOperation='lighter';g.fillStyle='#fff';list.forEach(([la,lo,km])=>{const q=px([la,lo]);for(let k=5;k>=1;k--){g.globalAlpha=.2;g.beginPath();g.arc(q[0],q[1],km*pxKm*k/3*scale,0,7);g.fill()}})};
+  const [,el]=mk();el.globalCompositeOperation='lighter';el.strokeStyle=el.fillStyle='#fff';el.lineCap=el.lineJoin='round';
+  RIDGES.forEach(([h,wk,pts])=>{for(let k=9;k>=1;k--){el.globalAlpha=h*.11;const lw=Math.max(1.5,wk*pxKm*k/2.6);if(pts.length===1){const q=px(pts[0]);el.beginPath();el.arc(q[0],q[1],lw/2,0,7);el.fill()}else{el.lineWidth=lw;poly(el,pts);el.stroke()}}});
+  const [,ur]=mk();blobs(ur,URBAN,1);const [,sa]=mk();blobs(sa,SANDS,1);
+  const md=m.getImageData(0,0,W,H).data,sd=sh.getImageData(0,0,W,H).data,ed=el.getImageData(0,0,W,H).data,ud=ur.getImageData(0,0,W,H).data,ad=sa.getImageData(0,0,W,H).data;
+  const perm=new Uint8Array(512);{let r=9;for(let i=0;i<256;i++)perm[i]=i;for(let i=255;i>0;i--){r=(r*16807)%2147483647;const j=r%(i+1);const t=perm[i];perm[i]=perm[j];perm[j]=t}for(let i=0;i<256;i++)perm[i+256]=perm[i]}
+  const vn=(x,y)=>{const xi=Math.floor(x),yi=Math.floor(y),xf=x-xi,yf=y-yi,u=xf*xf*(3-2*xf),v=yf*yf*(3-2*yf),X=xi&255,Y=yi&255;const a=perm[X+perm[Y]],b=perm[X+1+perm[Y]],c=perm[X+perm[Y+1]],d=perm[X+1+perm[Y+1]];const t=a+(b-a)*u;return (t+(c+(d-c)*u-t)*v)/255};
+  const E=new Float32Array(W*H);
+  for(let y=0,i=0;y<H;y++)for(let x=0;x<W;x++,i++){
+    const wx=Math.min(W-1,Math.max(0,Math.round(x+28*(vn(x*.012,y*.012)-.5)+10*(vn(x*.05,y*.05)-.5)))),wy=Math.min(H-1,Math.max(0,Math.round(y+28*(vn(x*.012+40,y*.012+40)-.5)+10*(vn(x*.05+9,y*.05+9)-.5))));
+    const e=ed[(wy*W+wx)*4]/255;const r=vn(x*.04,y*.04)*.55+vn(x*.1,y*.1)*.3+vn(x*.25,y*.25)*.15;
+    E[i]=e*(.45+.9*r)+.1*vn(x*.015,y*.015)+.05*vn(x*.07,y*.07)+.015*vn(x*.4,y*.4)}
+  const [c,ctx]=mk();const out=ctx.createImageData(W,H),o=out.data;
+  const mix=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t];
+  const sm=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
+  const WHEAT=[184,160,104],WHEAT2=[140,120,76],VINE=[78,100,54],FYN=[72,82,56],FYN2=[96,96,68],ROCK=[80,84,66],PEAK=[132,126,110],TOWN=[140,136,128],SAND=[220,206,170],DEEP=[11,34,58],SHAL=[34,104,124];
+  for(let y=0,i=0;y<H;y++){const lat=TB.n+(TB.s-TB.n)*y/H;for(let x=0;x<W;x++,i++){const lng=TB.w+(TB.e-TB.w)*x/W,q=i*4;
+    const land=md[q+3]/255,s1=sd[q+3]/255,n1=vn(x*.02,y*.02),n2=vn(x*.09,y*.09),n3=vn(x*.35,y*.35);
+    let oc=mix(DEEP,SHAL,Math.pow(s1,1.2)*.95);oc=mix(oc,[20,60,90],n1*.25);
+    let col=oc;
+    if(land>0){
+      const wheat=sm(-33.85,-33.55,lat)*sm(18.1,18.3,lng)*(1-sm(19.0,19.2,lng));
+      const vine=(1-Math.abs(lat+33.8)/.35>0?1-Math.abs(lat+33.8)/.35:0)*sm(18.6,18.75,lng)*(1-sm(19.15,19.3,lng));
+      const over=sm(-34.0,-34.15,lat)*sm(19.1,19.3,lng);
+      const patch=Math.floor(vn(x*.16,y*.16)*6)/5;
+      let base=mix(FYN,FYN2,n1);
+      base=mix(base,mix(WHEAT,WHEAT2,patch),Math.min(1,wheat*(.7+.5*n1)));
+      base=mix(base,mix(VINE,[120,128,74],patch),Math.min(1,vine*1.4));
+      base=mix(base,mix(WHEAT,[128,130,80],patch),over*.8);
+      const e=E[i];base=mix(base,mix(ROCK,PEAK,sm(.55,1,e)*(.6+.6*n3)),sm(.2,.55,e));
+      base=mix(base,TOWN,Math.min(.9,ud[q]/255*(.4+.9*n2))*(.6+.4*n3));
+      base=mix(base,SAND,Math.min(.5,ad[q]/255*(.2+.9*n2*n3)));
+      if(s1>.55)base=mix(base,SAND,Math.min(.7,(s1-.55)*1.6));
+      const dx=(E[i+1]||0)-(E[i-1]||0),dy=(E[i+W]||0)-(E[i-W]||0);
+      const shd=Math.max(.45,Math.min(1.5,1+(dx+dy)*9));
+      base=[base[0]*shd,base[1]*shd,base[2]*shd];base=mix(base,[base[0]*.9,base[1]*.9,base[2]*.9],n3);
+      col=mix(oc,base,land);
+    }
+    o[q]=col[0];o[q+1]=col[1];o[q+2]=col[2];o[q+3]=255}}
+  ctx.putImageData(out,0,0);
+  gTerrain.append(svgEl('image',{href:c.toDataURL('image/jpeg',.86),x:p0[0],y:p0[1],width:sx,height:sy,preserveAspectRatio:'none'}));
+  landPath.setAttribute('fill','none');landPath.setAttribute('stroke','rgba(255,255,255,.22)');
+}
+
+// ---------- real satellite tiles (Esri World Imagery) — load only when the page is opened outside Claude ----------
+const TILE='https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/';
+let satOK=null;const tileEls=new Map(),tileLoaded=new Set();let want=new Set(),tileRaf=0;
+function testSat(){const im=new Image();let done=0;const fin=v=>{if(done)return;done=1;satOK=v;syncStyle()};im.onload=()=>fin(true);im.onerror=()=>fin(false);im.src=TILE+'8/153/141';setTimeout(()=>fin(false),7000)}
+function satOn(){return satOK&&st.mapStyle!=='terrain'}
+function syncStyle(){const on=satOn();gTiles.style.display=on?'':'none';gTerrain.style.display=on?'none':'';gBase.style.display=on?'none':'';$('attr').style.display=on?'block':'none';if(!on){gTiles.innerHTML='';tileEls.clear();tileLoaded.clear()}renderTop();applyView()}
+function updateTiles(){
+  if(!satOn())return;
+  const W=mapEl.clientWidth,H=mapEl.clientHeight;let z=Math.round(Math.log2(view.s*360/256*(devicePixelRatio>1?1.4:1)));z=Math.max(4,Math.min(18,z));
+  const n=2**z,u=360/n,x0=view.cx-W/2/view.s,x1=view.cx+W/2/view.s,y0=view.cy-H/2/view.s,y1=view.cy+H/2/view.s;
+  const tx0=Math.floor((x0+180)/u),tx1=Math.floor((x1+180)/u),ty0=Math.max(0,Math.floor((y0+180)/u)),ty1=Math.min(n-1,Math.floor((y1+180)/u));
+  if((tx1-tx0+1)*(ty1-ty0+1)>140)return;
+  want=new Set();
+  for(let ty=ty0;ty<=ty1;ty++)for(let tx=tx0;tx<=tx1;tx++){const k=z+'/'+ty+'/'+tx;want.add(k);if(!tileEls.has(k)){const im=svgEl('image',{x:tx*u-180,y:ty*u-180,width:u*1.003,height:u*1.003,preserveAspectRatio:'none'});im.addEventListener('load',()=>{tileLoaded.add(k);prune()});im.setAttribute('href',TILE+k);gTiles.append(im);tileEls.set(k,im)}}
+  const zs=String(z)+'/';for(const [k,im] of tileEls)if(!want.has(k)&&k.startsWith(zs)){im.remove();tileEls.delete(k);tileLoaded.delete(k)}
+  prune();
+}
+function prune(){let all=true;want.forEach(k=>{if(!tileLoaded.has(k))all=false});if(all||tileEls.size>260)for(const [k,im] of tileEls)if(!want.has(k)){im.remove();tileEls.delete(k);tileLoaded.delete(k)}}
+function queueTiles(){if(tileRaf)return;tileRaf=requestAnimationFrame(()=>{tileRaf=0;updateTiles()})}
+function resolve(p){return typeof p==='string'?(SBY[p]||EBY[p]).ll:p}
+
+function applyView(){
+  const W=mapEl.clientWidth,H=mapEl.clientHeight;
+  world.setAttribute('transform',`translate(${W/2-view.cx*view.s} ${H/2-view.cy*view.s}) scale(${view.s})`);
+  pinsEl.classList.toggle('far',view.s<1000);queueTiles();
+  for(const el of pinsEl.children){const x=(+el.dataset.x-view.cx)*view.s+W/2,y=(+el.dataset.y-view.cy)*view.s+H/2;el.style.left=x+'px';el.style.top=y+'px';
+    if(el.classList.contains('town'))el.style.display=view.s>200&&!(x<-50||x>W+50)?'':'none';}
+}
+function fit(lls,pad){
+  const ps=lls.map(P);let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;ps.forEach(p=>{x0=Math.min(x0,p[0]);x1=Math.max(x1,p[0]);y0=Math.min(y0,p[1]);y1=Math.max(y1,p[1])});
+  const W=mapEl.clientWidth,H=mapEl.clientHeight;const r=sheetRect();
+  const availW=Math.max(120,W-r.l-r.r-pad*2),availH=Math.max(120,H-r.t-r.b-pad*2);
+  const s=Math.min(availW/Math.max(x1-x0,.02),availH/Math.max(y1-y0,.02),20000);
+  const cx=(x0+x1)/2+(r.r-r.l)/2/s,cy=(y0+y1)/2+(r.b-r.t)/2/s;
+  animate({cx,cy,s});
+}
+function sheetRect(){const W=mapEl.clientWidth;if(W>=900)return {l:0,r:460,t:80,b:20};const h=$('sheet').getBoundingClientRect().height;return {l:0,r:0,t:110,b:Math.min(h,mapEl.clientHeight*.6)}}
+let anim;
+function animate(to){cancelAnimationFrame(anim);const from={...view},t0=performance.now(),dur=matchMedia('(prefers-reduced-motion:reduce)').matches?1:550;
+  const step=t=>{let k=Math.min(1,(t-t0)/dur);k=1-(1-k)**3;view.cx=from.cx+(to.cx-from.cx)*k;view.cy=from.cy+(to.cy-from.cy)*k;view.s=Math.exp(Math.log(from.s)+(Math.log(to.s)-Math.log(from.s))*k);applyView();if(k<1)anim=requestAnimationFrame(step)};anim=requestAnimationFrame(step)}
+function zoomAt(f,sx,sy){const W=mapEl.clientWidth,H=mapEl.clientHeight;const wx=view.cx+(sx-W/2)/view.s,wy=view.cy+(sy-H/2)/view.s;view.s=Math.max(60,Math.min(60000,view.s*f));view.cx=wx-(sx-W/2)/view.s;view.cy=wy-(sy-H/2)/view.s;applyView()}
+// pointer pan / pinch
+const pts=new Map();let lastDist=0,moved=0;
+mapEl.addEventListener('pointerdown',e=>{if(e.target.closest('.pin'))return;mapEl.setPointerCapture(e.pointerId);pts.set(e.pointerId,{x:e.clientX,y:e.clientY});moved=0;mapEl.classList.add('drag');cancelAnimationFrame(anim)});
+mapEl.addEventListener('pointermove',e=>{if(!pts.has(e.pointerId))return;const p=pts.get(e.pointerId);
+  if(pts.size===1){view.cx-=(e.clientX-p.x)/view.s;view.cy-=(e.clientY-p.y)/view.s;moved+=Math.abs(e.clientX-p.x)+Math.abs(e.clientY-p.y);pts.set(e.pointerId,{x:e.clientX,y:e.clientY});applyView()}
+  else{pts.set(e.pointerId,{x:e.clientX,y:e.clientY});const a=[...pts.values()];const d=Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y);if(lastDist)zoomAt(d/lastDist,(a[0].x+a[1].x)/2,(a[0].y+a[1].y)/2);lastDist=d;moved=99}});
+const up=e=>{pts.delete(e.pointerId);if(pts.size<2)lastDist=0;if(!pts.size)mapEl.classList.remove('drag')};
+mapEl.addEventListener('pointerup',up);mapEl.addEventListener('pointercancel',up);
+mapEl.addEventListener('wheel',e=>{e.preventDefault();zoomAt(Math.exp(-e.deltaY*.0015),e.clientX,e.clientY)},{passive:false});
+mapEl.addEventListener('dblclick',e=>zoomAt(2,e.clientX,e.clientY));
+$('zin').onclick=()=>zoomAt(1.6,mapEl.clientWidth/2,mapEl.clientHeight/2);
+$('zout').onclick=()=>zoomAt(1/1.6,mapEl.clientWidth/2,mapEl.clientHeight/2);
+$('zfit').onclick=()=>{st.day='ALL';save();renderAll();fitAll()};
+function fitAll(){fit([[-32.6,17.9],[-34.38,19.2]],20)}
+
+function pinEl(html,cls,ll,title,onclick,style){const d=document.createElement('button');d.className='pin '+cls;d.innerHTML=html;if(style)d.style.cssText=style;const p=P(ll);d.dataset.x=p[0];d.dataset.y=p[1];d.title=title;d.setAttribute('aria-label',title);d.onclick=onclick;return d}
+const LCOL={date:'#db2777',bonus:'#0d9488',museum:'#4338ca',tasting:'#9E2A5C'};
+function renderMap(){
+  gRings.innerHTML='';gRoutes.innerHTML='';pinsEl.innerHTML='';
+  if(st.layers.rings){const usable=st.range*(1-st.buffer);const c=P(HOME.ll);
+    [[usable*0.8,'#E0B454','3 6',.035],[usable/2*0.8,'#10b981','6 5',.07]].forEach(([km,col,da,fo])=>{const r=km/(111*Math.cos(HOME.ll[0]*Math.PI/180));gRings.append(svgEl('circle',{cx:c[0],cy:c[1],r,fill:col,'fill-opacity':fo,stroke:col,'stroke-width':1.6,'stroke-dasharray':da,'vector-effect':'non-scaling-stroke'}))})}
+  // routes
+  const drawRoute=(lls,col,sel,done)=>{gRoutes.append(svgEl('path',{d:pathD(lls),fill:'none',stroke:done?'#10b981':col,'stroke-width':sel?4.5:2.4,'stroke-opacity':sel?.95:.45,'stroke-dasharray':sel&&!done?'9 7':'','vector-effect':'non-scaling-stroke','stroke-linejoin':'round','stroke-linecap':'round'}))};
+  if(st.layers.core)DAYS.forEach(d=>{const sel=st.day===d.id;if(!(sel||st.day==='ALL'))return;const r=(d.id==='D3'&&st.fruit==='klondyke')?d.routeAlt:d.route;drawRoute([HOME.ll,...r.map(resolve),HOME.ll],d.color,sel,dayDone(d))});
+  if(st.day==='CUSTOM'){const o=orderedCustom();if(o.length)drawRoute([HOME.ll,...o.map(s=>s.ll),HOME.ll],'#d946ef',1,0)}
+  TOWNS.forEach(t=>{const e=document.createElement('div');e.className='town';e.textContent=t[0];const p=P([t[1],t[2]]);e.dataset.x=p[0];e.dataset.y=p[1];pinsEl.append(e)});
+  if(st.layers.ev)EV.forEach(h=>{const bg=h.st==='LIVE'?(h.rate<=3.5?'#06b6d4':'#10b981'):h.st==='CAUTION'?'#f59e0b':'#ef4444';pinsEl.append(pinEl('<span>⚡</span>','p-ev',h.ll,h.name+' · '+h.rl,()=>openEv(h),'background:'+bg))});
+  S.forEach(s=>{
+    if(!st.layers[s.layer])return;
+    if(s.layer==='core'){if(st.day!=='ALL'&&st.day!=='CUSTOM'&&s.day!==st.day)return;if(s.fruit&&s.fruit!==st.fruit)return}
+    if(!passComp(s.id))return;
+    const done=st.done[s.id],dim=isOpenFilter(s)?'':' p-dim';
+    const extra=(s.wc?'<span class="wcd"></span>':'')+(done?`<span class="badge">${esc(done.stamp||'✓')}</span>`:'')+(st.star[s.id]?'<span class="star">★</span>':'');
+    let html,cls,sty;
+    if(s.layer==='core'){const d=DAYS.find(x=>x.id===s.day);html=s.day.slice(1)+extra;cls='p-core';sty='background:'+d.color}
+    else{html=(s.ninja?'🥷':s.layer==='museum'?'🏛':s.layer==='tasting'?(s.e||'🍷'):s.g.includes('flowers')?'🌸':s.layer==='date'?'♥':'+')+extra;cls='p-x';sty='background:'+(s.ninja?'#dc2626':LCOL[s.layer])+(s.isNew?';border-color:#f9a8d4':'')}
+    pinsEl.append(pinEl(html,cls+dim,s.ll,s.name+' · '+s.costLabel,()=>openStop(s),sty));
+  });
+  pinsEl.append(pinEl('🏠','p-home',HOME.ll,HOME.name,()=>{animate({...view,cx:P(HOME.ll)[0],cy:P(HOME.ll)[1],s:Math.max(view.s,1500)});toast('Home base: 30 Langeberg St')}));
+  applyView();
+}
+
+// ===================== TOP BAR / LAYERS =====================
+const LAYS=[['core','Core days'],['date','Date ideas ♥'],['bonus','Bonus'],['museum','Museums'],['tasting','Tastings'],['ev','Chargers'],['rings','Range rings']];
+function renderTop(){
+  $('styleChips').innerHTML=[['sat','Satellite'],['terrain','Terrain']].map(([k,l])=>`<button class="chip ${(k==='sat'?satOn():!satOn())?'on':''}" data-st="${k}" ${k==='sat'&&satOK===false?'disabled style="opacity:.45"':''}>${l}</button>`).join('')+(satOK===false?'<div class="xs mut" style="flex-basis:100%;margin-top:4px">Satellite photos can’t load inside Claude. Open the Atlas file in your phone’s browser for real satellite, or tap “Satellite” on any stop for Google’s.</div>':'');
+  $('layChips').innerHTML=LAYS.map(([k,l])=>`<button class="chip ${st.layers[k]?'on':''}" data-l="${k}">${l}</button>`).join('');
+  $('openChips').innerHTML=[['any','Any day'],['weekday','Mon–Fri'],['sat','Sat'],['sun','Sun'],['dec16','16 Dec free']].map(([k,l])=>`<button class="chip ${st.open===k?'on':''}" data-o="${k}">${l}</button>`).join('');
+  $('compChips').innerHTML=[['all','All'],['todo','To do'],['done','Done ✓']].map(([k,l])=>`<button class="chip ${st.comp===k?'on':''}" data-c="${k}">${l}</button>`).join('');
+}
+$('layers').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.l){st.layers[b.dataset.l]=st.layers[b.dataset.l]?0:1}if(b.dataset.o)st.open=b.dataset.o;if(b.dataset.c)st.comp=b.dataset.c;if(b.dataset.st){if(b.dataset.st==='sat'&&!satOK)return;st.mapStyle=b.dataset.st;save();syncStyle();return}save();renderTop();renderMap()});
+$('layBtn').onclick=()=>$('layers').classList.toggle('on');
+const q=$('q'),sres=$('sres');
+q.addEventListener('input',()=>{const v=q.value.trim().toLowerCase();if(!v){sres.style.display='none';return}
+  const hs=S.filter(s=>(s.name+' '+s.area+' '+s.g.join(' ')+' '+(s.info||'')).toLowerCase().includes(v)).slice(0,8);
+  const he=EV.filter(h=>(h.name+' '+h.note).toLowerCase().includes(v)).slice(0,4);
+  sres.innerHTML=(hs.length||he.length)?hs.map(s=>`<button data-s="${s.id}"><span>${esc(s.name)}</span><small>${esc(s.area)}</small></button>`).join('')+he.map(h=>`<button data-e="${h.id}"><span>⚡ ${esc(h.name)}</span><small>${esc(h.kw)}</small></button>`).join(''):'<div class="mut sm" style="padding:10px">No matches</div>';sres.style.display='block'});
+sres.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;sres.style.display='none';q.value='';q.blur();if(b.dataset.s)focusStop(b.dataset.s);else{const h=EBY[b.dataset.e];flyTo(h.ll);openEv(h)}});
+function flyTo(ll){const p=P(ll);const r=sheetRect();const s=Math.max(view.s,2600);animate({cx:p[0]+(r.r-r.l)/2/s,cy:p[1]+(r.b-r.t)/2/s,s})}
+function focusStop(id){const s=SBY[id];if(!s)return;flyTo(s.ll);openStop(s)}
+
+// ===================== SHEET + TABS =====================
+const TABS=[['plan','Plan'],['dates','Dates'],['ev','EV'],['explore','Explore'],['build','Build'],['prep','Prep']];
+const TICON={"plan": "<path d=\"M8 6h13M8 12h13M8 18h13\"/><circle cx=\"3.5\" cy=\"6\" r=\"1\"/><circle cx=\"3.5\" cy=\"12\" r=\"1\"/><circle cx=\"3.5\" cy=\"18\" r=\"1\"/>", "dates": "<rect x=\"3\" y=\"4\" width=\"18\" height=\"17\" rx=\"3\"/><path d=\"M16 2v4M8 2v4M3 10h18\"/>", "ev": "<path d=\"M13 2 3 14h9l-1 8 10-12h-9l1-8z\"/>", "explore": "<circle cx=\"12\" cy=\"12\" r=\"9.5\"/><path d=\"m15.5 8.5-2 5-5 2 2-5z\"/>", "build": "<circle cx=\"6\" cy=\"19\" r=\"2.5\"/><circle cx=\"18\" cy=\"5\" r=\"2.5\"/><path d=\"M8.5 19H17a3.5 3.5 0 0 0 0-7H7a3.5 3.5 0 0 1 0-7h8.5\"/>", "prep": "<path d=\"m9 11 3 3L22 4\"/><path d=\"M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11\"/>"};
+$('tabs').innerHTML=TABS.map(([k,l])=>`<button class="tab" data-t="${k}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${TICON[k]}</svg>${l}</button>`).join('');
+$('tabs').addEventListener('click',e=>{const b=e.target.closest('.tab');if(!b)return;st.tab=b.dataset.t;if(st.sheet==='peek')st.sheet='half';save();syncSheet()});
+$('grab').onclick=()=>{st.sheet=st.sheet==='peek'?'half':st.sheet==='half'?'full':'peek';save();syncSheet()};
+function syncSheet(){
+  const h={peek:'118px',half:'52vh',full:'88vh'}[st.sheet];document.documentElement.style.setProperty('--sheetH',h);
+  $('sheetHint').textContent=st.sheet==='full'?'▼':'▲';
+  document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('on',b.dataset.t===st.tab));
+  document.querySelectorAll('.pane').forEach(p=>p.classList.toggle('on',p.id==='p-'+st.tab));
+}
+
+// ===================== PLAN TAB =====================
+function dayDone(d){const s=dayStops(d);return s.length&&s.every(x=>st.done[x.id])}
+function renderPlan(){
+  const b=budget(),left=CAP-b.total,den=Math.max(CAP,b.total);
+  $('miniBudget').textContent=R(b.total)+' / R4,000';
+  $('budgetPill').textContent=left>=0?R(left)+' left':R(-left)+' over';$('budgetPill').classList.toggle('bad',left<0);
+  $('explored').textContent=Object.keys(st.done).length+' / '+S.length+' explored';
+  let earned=st.wcExtra*170;S.forEach(s=>{if(s.wc&&st.done[s.id])earned+=s.wc});
+  const planned=DAYS.reduce((a,d)=>a+(d.wc||0),0);
+  const pct=Math.min(100,Math.round(earned/WC_COST*100));
+  const opt=(id,t,l,on)=>`<button class="opt ${on?'on':''}" id="${id}"><b>${t}</b>${l}</button>`;
+  let h=`<div class="card">
+    <div class="row"><span class="lbl">R4,000 budget for 2</span><span class="pill ${left<0?'bad':''}">${left>=0?R(left)+' left':R(-left)+' over'}</span></div>
+    <div class="big">${R(b.total)}</div>
+    <div class="meter"><i style="width:${WC_COST/den*100}%;background:var(--gold)"></i><i style="width:${b.act/den*100}%;background:#10b981"></i><i style="width:${b.dc/den*100}%;background:var(--sky)"></i><i style="width:${b.extras/den*100}%;background:var(--pink)"></i></div>
+    <div class="grid2" style="grid-template-columns:repeat(4,minmax(0,1fr))">
+      <div class="stat" style="color:var(--gold)">Wild Card<b>${R(WC_COST)}</b></div>
+      <div class="stat" style="color:var(--ok)">8 core days<b>${R(b.act)}</b></div>
+      <div class="stat" style="color:var(--sky)">Public DC<b>${R(b.dc)}</b></div>
+      <div class="stat" style="color:var(--pink)">★ Extras<b>${R(b.extras)}</b></div>
+    </div>
+    <p class="xs mut" style="margin:8px 0 0">Star (★) any extra in Explore to add it here.${b.unknown?` ${b.unknown} starred item has no published price.`:''}</p>
+    <label class="row sm" style="margin-top:8px"><span><input type="checkbox" id="homeElec" ${st.homeElec?'checked':''}> Include home electricity (R3.44/kWh)</span><span class="mono mut">~${R(b.home)}</span></label>
+  </div>
+  <div class="card"><div class="lbl" style="margin-bottom:6px">Budget switches</div>
+    <div class="grid2">
+      ${opt('o-taal','D1 Taal Monument',st.taal==='stargazing'?'Stargazing R80':'Daytime R50')}
+      ${opt('o-cool','D2 Cool Runnings',st.cool==='pack3'?'3-ride pack R297':'2 singles R216')}
+      ${opt('o-fruit','D3 Fruit farm',st.fruit==='hoogwater'?'Hoogwater R250':'Klondyke R270')}
+      ${opt('o-polka','D5 Polkadraai golf',st.polka?'Include +R60':'Skip R0')}
+    </div>
+    <div class="lbl" style="margin:10px 0 5px">Public DC tariff</div>
+    <div class="seg">${[['route','Per route'],[3.49,'SAEV 3.49'],[5.88,'5.88'],[7,'7.00'],[7.35,'7.35'],[8.24,'8.24']].map(([v,l])=>`<button class="${st.tariff===v?'on':''}" data-tar="${v}">${l}</button>`).join('')}</div>
+  </div>
+  <div class="card">
+    <div class="row"><span class="lbl">Wild Card value used</span><span class="mono sm" style="color:var(--ok)">${pct}%</span></div>
+    <div class="meter"><i style="width:${pct}%;background:linear-gradient(90deg,var(--gold),#34d399)"></i></div>
+    <div class="row xs"><span class="mono">${R(earned)} of ${R(WC_COST)} · plan ${R(planned)}</span>
+    <span><button class="btn" style="min-height:34px;padding:4px 10px" id="wcm">−</button> <button class="btn g" style="min-height:34px;padding:4px 10px" id="wcp">+ WCNP visit</button></span></div>
+    <p class="xs mut" style="margin:6px 0 0">Each extra West Coast NP trip saves R170. The plan reaches ${Math.round(planned/WC_COST*100)}%; ${Math.ceil((WC_COST-planned)/170)} extra visits gets you to break-even.</p>
+  </div>
+  <div class="row" style="margin:4px 2px 8px"><span class="lbl">8 core days — tap to show route</span><button class="lnk" id="allDays">Show all</button></div>`;
+  h+=DAYS.map(d=>{const e=ev(dayKm(d),d.hubKw,rateFor(d)),act=dayAct(d.id),on=st.day===d.id,done=dayDone(d);
+    let body='';
+    if(on){const hub=d.id==='D3'&&st.fruit==='klondyke'?d.hubAlt:d.hub,out=d.id==='D3'&&st.fruit==='klondyke'?d.outAlt:d.out,ret=d.id==='D3'&&st.fruit==='klondyke'?d.retAlt:d.ret;
+      const arr=Math.max(5,Math.round(100-out/st.range*100)),tgt=Math.min(95,Math.round(ret/st.range*100+st.buffer*100));
+      body=`<div class="daybody">
+      ${dayStops(d).map((s,i)=>`<div class="li"><input class="chk" type="checkbox" data-done="${s.id}" ${st.done[s.id]?'checked':''} aria-label="Done"><span class="nm">${i+1}. ${esc(s.name)}</span><button class="lnk" data-go="${s.id}">Details</button></div>`).join('')}
+      ${d.addons.length?`<div class="lbl" style="margin-top:8px">Add-ons nearby</div>`+d.addons.map(id=>{const s=SBY[id];return `<div class="li"><button class="lnk" style="font-size:16px;padding:0 4px" data-star="${id}" aria-label="Star">${st.star[id]?'★':'☆'}</button><span class="nm">${esc(s.name)} ${s.isNew?'<span class="tg t-new">reel</span>':''}</span>${priceTag(s)}<button class="lnk" data-go="${id}">›</button></div>`}).join(''):''}
+      <div class="soc" style="margin-top:8px">${e.stops?`<span>100%</span> → <span>~${arr}% at hub</span> → <span>⚡ to ${tgt}% (+${e.mins} min, ${R(e.cost)})</span> → <span>home ~${e.homePct}%</span>`:`<span>100%</span> → <span>home ~${e.homePct}%</span> <span style="color:var(--ok)">no public charging</span>`}</div>
+      <div class="xs mut" style="margin:6px 0">⚡ ${esc(hub)} · ${d.id==='D3'&&st.fruit==='klondyke'?d.driveAlt:d.drive} driving</div>
+      <a class="btn g" style="display:inline-flex;align-items:center;text-decoration:none" href="${gmapsLoop(dayStops(d).map(s=>s.ll))}" target="_blank" rel="noopener">Directions for the day</a> <a class="btn" style="display:inline-flex;align-items:center;text-decoration:none" href="${gsat(dayStops(d)[0].ll)}" target="_blank" rel="noopener">Satellite</a></div>`}
+    return `<div class="day ${on?'on':''}" style="--dc:${d.color}"><div class="dayhd" data-day="${d.id}">
+      <input class="chk" type="checkbox" data-dayck="${d.id}" ${done?'checked':''} aria-label="Day done">
+      <span class="dtag" style="background:${d.color}">${d.id}</span>
+      <div style="flex:1"><div class="dt" style="${done?'text-decoration:line-through;opacity:.7':''}">${esc(d.title)}</div>
+      <div class="mono xs mut">${e.km} km · ${e.stops?e.stops+' DC (~'+R(e.cost)+')':'R0 DC'}${d.wc?` · <span style="color:var(--gold)">WC −R${d.wc}</span>`:''}</div></div>
+      <div class="mono sm" style="font-weight:800">${R(act+e.cost)}</div></div>${body}</div>`}).join('');
+  $('p-plan').innerHTML=h;
+}
+$('p-plan').addEventListener('click',e=>{
+  const t=e.target;
+  if(t.dataset.dayck){e.stopPropagation();const d=DAYS.find(x=>x.id===t.dataset.dayck);const all=dayDone(d);dayStops(d).forEach(s=>{if(all)delete st.done[s.id];else st.done[s.id]=st.done[s.id]||mkDone();pushDone(s.id)});save();renderAll();toast(all?d.id+' unmarked':d.id+' done!');return}
+  if(t.dataset.done){toggleDone(t.dataset.done);return}
+  if(t.dataset.go){focusStop(t.dataset.go);return}
+  if(t.dataset.star){toggleStar(t.dataset.star);return}
+  if(t.closest('[data-tar]')){{const v=t.closest('[data-tar]').dataset.tar;st.tariff=v==='route'?'route':+v};pushSettings();save();renderAll();return}
+  const o=t.closest('.opt');if(o){if(o.id==='o-taal')st.taal=st.taal==='stargazing'?'daytime':'stargazing';if(o.id==='o-cool')st.cool=st.cool==='pack3'?'singles2':'pack3';if(o.id==='o-fruit')st.fruit=st.fruit==='hoogwater'?'klondyke':'hoogwater';if(o.id==='o-polka')st.polka=st.polka?0:1;pushSettings();save();renderAll();return}
+  if(t.id==='wcp'){st.wcExtra++;pushSettings();save();renderPlan();return}if(t.id==='wcm'){st.wcExtra=Math.max(0,st.wcExtra-1);pushSettings();save();renderPlan();return}
+  if(t.id==='allDays'){st.day='ALL';save();renderAll();fitAll();return}
+  if(t.id==='homeElec'){st.homeElec=t.checked?1:0;pushSettings();save();renderPlan();return}
+  const hd=t.closest('.dayhd');if(hd){selectDay(hd.dataset.day)}
+});
+function selectDay(id){st.day=st.day===id?'ALL':id;save();renderAll();if(st.day==='ALL'){fitAll();return}const d=DAYS.find(x=>x.id===id);const r=(d.id==='D3'&&st.fruit==='klondyke')?d.routeAlt:d.route;fit([HOME.ll,...r.map(resolve)],30)}
+const mkDone=()=>{const n=new Date();return {stamp:'✓',date:n.getFullYear()+'-'+String(n.getMonth()+1).padStart(2,'0')+'-'+String(n.getDate()).padStart(2,'0'),spent:'',note:''}};
+function toggleDone(id){if(st.done[id]){delete st.done[id];toast('Unmarked')}else{st.done[id]=mkDone();toast('✓ Stamped on the map')}pushDone(id);save();renderAll();if($('drawer').classList.contains('on')&&$('drawer').dataset.id===id)openStop(SBY[id])}
+function toggleStar(id){if(st.star[id])delete st.star[id];else{st.star[id]=1;const c=stopCost(SBY[id]);toast(c==null?'★ Added (no price yet)':'★ Added '+R(c)+' to budget')}pushStar(id);save();renderAll();if($('drawer').classList.contains('on')&&$('drawer').dataset.id===id)openStop(SBY[id])}
+
+// ===================== DATES TAB =====================
+function renderDates(){
+  const row=d=>`<div class="drow"><div class="d">${d.label}<small>${esc(d.note)}</small></div><select data-date="${d.date}" aria-label="Plan for ${d.label}"><option value="">— free —</option>${DAYS.map(x=>`<option value="${x.id}" ${st.planner[d.date]===x.id?'selected':''}>${x.id}: ${esc(x.title.slice(0,26))}</option>`).join('')}<option value="CUSTOM" ${st.planner[d.date]==='CUSTOM'?'selected':''}>Custom loop</option></select></div>`;
+  const w=rules();
+  $('p-dates').innerHTML=`<div class="row" style="margin-bottom:10px"><div><div class="serif" style="font-size:18px">16-day planner</div><div class="xs mut">12–18 Dec 2026 · 1–9 Jan 2027</div></div><div style="display:flex;gap:6px"><button class="btn g" id="auto">Auto-fill</button><button class="btn" id="clr">Clear</button></div></div>
+  <div class="warn ${w.length?'no':'ok'}">${w.length?'<b>'+w.length+' clash'+(w.length>1?'es':'')+'</b><br>'+w.map(esc).join('<br>'):'No clashes with opening days.'}</div>
+  <div class="lbl" style="margin:12px 0 4px">Window 1 · December</div>${DATES.filter(d=>d.win===1).map(row).join('')}
+  <div class="lbl" style="margin:14px 0 4px">Window 2 · January</div>${DATES.filter(d=>d.win===2).map(row).join('')}`;
+}
+function rules(){const w=[];Object.entries(st.planner).forEach(([date,id])=>{const d=DATES.find(x=>x.date===date);if(!d)return;const L=d.label;
+  const used=Object.values(st.planner).filter(v=>v===id).length;
+  if(id==='D1'){if(date==='2027-01-01')w.push(`D1 on ${L}: Taal Monument closed on New Year’s Day.`);if(![0,6].includes(d.dow))w.push(`D1 on ${L}: Blueberry Bar is Sat–Sun only.`);if(d.win===2)w.push(`D1 on ${L}: blueberry harvest may be over.`);if(st.taal==='stargazing'&&!['2026-12-12','2027-01-08'].includes(date))w.push(`D1 on ${L}: stargazing is only 12 Dec or 8 Jan.`)}
+  if(id==='D2'&&d.dow!==6)w.push(`D2 on ${L}: free Bloc 11 class is Saturdays only.`);
+  if(id==='D3'&&st.fruit==='hoogwater'){if(date<'2026-12-16')w.push(`D3 on ${L}: Hoogwater opens 16 Dec.`);else if(![0,3,6].includes(d.dow))w.push(`D3 on ${L}: Hoogwater is Wed, Sat & Sun only.`)}
+  if(id==='D3'&&st.fruit==='klondyke'&&d.win===2)w.push(`D3 on ${L}: Klondyke season ends 31 Dec.`);
+  if(id==='D4'&&![0,6].includes(d.dow))w.push(`D4 on ${L}: Elgin’s full market is Sat–Sun.`);
+  if(id==='D6'&&!['2026-12-12','2027-01-09'].includes(date))w.push(`D6 on ${L}: SAAO open nights are Sat 12 Dec & Sat 9 Jan — check for a weekday tour.`);
+  if(id!=='CUSTOM'&&used>1&&!w.some(x=>x.startsWith(id+' twice')))w.push(`${id} twice: you’ve put ${id} on ${used} dates.`);
+});return w}
+$('p-dates').addEventListener('change',e=>{const s=e.target.closest('select');if(!s)return;if(s.value)st.planner[s.dataset.date]=s.value;else delete st.planner[s.dataset.date];pushPlan();save();renderDates()});
+$('p-dates').addEventListener('click',e=>{if(e.target.id==='auto'){st.planner={'2026-12-12':'D1','2026-12-13':'D4','2026-12-15':'D7','2026-12-16':'D3','2026-12-18':'D8','2027-01-02':'D2','2027-01-05':'D5','2027-01-09':'D6'};pushPlan();save();renderDates();toast('Clash-free plan loaded')}if(e.target.id==='clr'){st.planner={};pushPlan();save();renderDates()}});
+
+// ===================== EV TAB =====================
+function renderEv(){
+  const r0=Math.round(st.range*(1-st.buffer)/2*0.8);
+  const hubs=EV.filter(h=>st.evf==='all'||(st.evf==='live'&&h.st==='LIVE')||(st.evf==='cheap'&&h.st==='LIVE'&&h.rate<=6)||(st.evf==='caution'&&h.st!=='LIVE'));
+  const saevAll=DAYS.reduce((a,d)=>{const e=ev(dayKm(d),d.hubKw,rateFor(d));return a+e.dc},0);
+  $('p-ev').innerHTML=`<div class="card"><div class="row"><b class="serif">Chery EV · 42.7 kWh</b><span class="mono xs mut">${(BATT/st.range*100).toFixed(1)} kWh/100 km</span></div>
+    <div class="seg" style="margin:8px 0">${[[320,'Eco 90'],[270,'Cruise 100'],[230,'Fast 115']].map(([v,l])=>`<button class="${st.range===v?'on':''}" data-rng="${v}">${l}<br><span class="mono">${v} km</span></button>`).join('')}</div>
+    <div class="row sm"><span class="mut">Range</span><b class="mono" style="color:var(--gold)">${st.range} km</b></div>
+    <input type="range" id="rng" min="180" max="340" step="5" value="${st.range}" aria-label="Range">
+    <div class="row xs mut"><span>No-charge radius ~${r0} km (green ring)</span><span>Home R3.44/kWh</span></div>
+    <div class="row sm" style="margin-top:8px"><span class="mut">Arrival buffer</span><div class="seg" style="width:170px"><button class="${st.buffer===.15?'on':''}" data-buf=".15">15% safe</button><button class="${st.buffer===.1?'on':''}" data-buf=".1">10% tight</button></div></div>
+    <div class="lbl" style="margin:10px 0 5px">DC tariff</div><div class="seg">${[['route','Per route'],[3.49,'SAEV 3.49'],[5.88,'5.88'],[7,'7.00'],[7.35,'7.35'],[8.24,'8.24']].map(([v,l])=>`<button class="${st.tariff===v?'on':''}" data-tar="${v}">${l}</button>`).join('')}</div>
+    <p class="xs mut" style="margin:8px 0 0">“Per route” prices each day at its planned hub: SAEV Richmond Park R3.49 on D2, a mix with Somerset Mall on D4, GridCars R5.88 on D5–D6 (Richmond Park closes 18:00, before SAAO ends), R7.35 elsewhere. At SAEV’s R3.49 your ${saevAll.toFixed(0)} kWh of public charging costs ${R(saevAll*3.49)} vs ${R(saevAll*7.35)} at R7.35 — but only Richmond Park is confirmed at R3.49.</p></div>
+  <div class="lbl" style="margin:4px 2px 6px">Charging per day</div>
+  ${DAYS.map(d=>{const e=ev(dayKm(d),d.hubKw,rateFor(d));return `<div class="li"><span class="dtag" style="background:${d.color}">${d.id}</span><span class="nm mono xs">${e.km} km<br><span class="mut">${e.stops?e.dc+' kWh @ R'+e.rate+' · ~'+e.mins+' min':'home charge only'}</span></span><span class="mono sm" style="text-align:right;color:${e.stops?'var(--sky)':'var(--ok)'}">${e.stops?R(e.cost):'R0'}<br><span class="xs mut">home ~${R(e.homeCost)}</span></span></div>`}).join('')}
+  <div class="lbl" style="margin:14px 2px 6px">21 fast chargers</div>
+  <div class="chips" style="margin-bottom:8px">${[['all','All'],['live','Live'],['cheap','≤R6/kWh'],['caution','Caution / soon']].map(([k,l])=>`<button class="chip ${st.evf===k?'on':''}" data-evf="${k}">${l}</button>`).join('')}</div>
+  ${hubs.map(h=>`<button class="xcard" style="display:block;width:100%;text-align:left" data-hub="${h.id}"><div class="row"><b class="sm">⚡ ${esc(h.name)}</b><span class="tg ${h.st==='LIVE'?'t-fit':'t-spl'}">${h.st}</span></div><div class="mono xs" style="color:var(--gold)">${esc(h.kw)} · ${esc(h.rl)}</div><div class="xs mut">${esc(h.note)}</div></button>`).join('')}
+  <p class="xs mut">Charger list carried over from your earlier plan; only Richmond Park’s price was re-checked. Check live status in PlugShare or the operator app before relying on a hub.</p>`;
+}
+$('p-ev').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const D=b.dataset;
+  if(D.rng){st.range=+D.rng}else if(D.buf){st.buffer=+D.buf}else if(D.tar){st.tariff=D.tar==='route'?'route':+D.tar}else if(D.evf){st.evf=D.evf}else if(D.hub){const h=EBY[D.hub];flyTo(h.ll);openEv(h);return}else return;pushSettings();save();renderAll()});
+$('p-ev').addEventListener('input',e=>{if(e.target.id==='rng'){st.range=+e.target.value;pushSettings();save();renderPlan();renderMap();const v=$('p-ev').querySelector('b.mono');if(v)v.textContent=st.range+' km'}});
+$('p-ev').addEventListener('change',e=>{if(e.target.id==='rng')renderEv()});
+
+// ===================== EXPLORE TAB =====================
+const XC=[['all','All extras'],['date','♥ Date ideas'],['new','New from reels'],['flowers','Flowers'],['adrenaline','Adrenaline'],['wildcard','Wild Card R0'],['nature','Nature & water'],['animals','Animals'],['indoor','Rainy day'],['museum','Museums'],['tasting','Tastings'],['star','★ Starred'],['fit','≤R500']];
+function renderExplore(){
+  const v=($('xq')&&$('xq').value||'').toLowerCase();
+  const items=S.filter(s=>s.layer!=='core').filter(s=>{const c=st.xcat;if(c==='all')return true;if(c==='new')return s.isNew;if(c==='star')return st.star[s.id];if(c==='fit'){const k=stopCost(s);return k!=null&&k<=500}return s.g.includes(c)||s.layer===c}).filter(s=>!v||(s.name+' '+s.area+' '+s.info+' '+s.g.join(' ')).toLowerCase().includes(v));
+  items.sort((a,b)=>(b.isNew?1:0)-(a.isNew?1:0)||(st.star[b.id]?1:0)-(st.star[a.id]?1:0));
+  const html=items.map(s=>`<div class="xcard ${s.isNew?'new':''}">
+    <div>${s.isNew?'<span class="tg t-new">NEW · reel</span>':''}${s.ninja?'<span class="tg t-spl">Total Ninja</span>':''}${s.wc?`<span class="tg t-wc">WC −R${s.wc}</span>`:''}${priceTag(s)}<span class="tg t-km">~${kmBetween(HOME.ll,s.ll)} km</span></div>
+    <div class="xn">${esc(s.name)}</div><div class="xs mut">${esc(s.area)} · ${esc(s.hours)}</div><div class="cost">${esc(s.costLabel)}</div>
+    ${s.sister?`<div class="sis">🚗 For Elrie’s sister: ${esc(s.sister)}</div>`:''}
+    <div class="acts"><button data-star="${s.id}" class="${st.star[s.id]?'on':''}">${st.star[s.id]?'★ In budget':'☆ Add to budget'}</button><button data-go="${s.id}">Map & details</button><button data-done="${s.id}" class="${st.done[s.id]?'dn':''}">${st.done[s.id]?'✓ Done':'Tick done'}</button><button data-cust="${s.id}">${st.custom.includes(s.id)?'✓ In loop':'+ Loop'}</button></div></div>`).join('')||'<p class="mut sm">Nothing matches.</p>';
+  if(!$('xq')){$('p-explore').innerHTML=`<input id="xq" type="text" placeholder="Search extras…" style="margin-bottom:8px"><div class="chips" id="xchips" style="margin-bottom:10px"></div><div id="xlist"></div>`}
+  $('xchips').innerHTML=XC.map(([k,l])=>`<button class="chip ${st.xcat===k?'on':''}" data-xc="${k}">${l}</button>`).join('');
+  $('xlist').innerHTML=`<p class="xs mut" style="margin:0 0 8px">${items.length} places · prices for 2 adults · green fits your R500 limit</p>`+html;
+}
+$('p-explore').addEventListener('input',e=>{if(e.target.id==='xq')renderExplore()});
+$('p-explore').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const D=b.dataset;
+  if(D.xc){st.xcat=D.xc;save();renderExplore()}else if(D.star)toggleStar(D.star);else if(D.go)focusStop(D.go);else if(D.done)toggleDone(D.done);else if(D.cust)toggleCustom(D.cust)});
+
+// ===================== BUILD TAB =====================
+const PRESETS=[['ninja','🥷 Total Ninja Black River + Illusions + SAAO',['TN1','M2','C16']],['date','♥ City date: Revved Up shakes, chocolate & the Labia',['N1','T11','N9']],['stel','Stellenbosch: karting, sushi & Rupert Museum',['N4','N3','M6']],['flowers','🌸 Flowers, Chapman’s Peak & Constantia',['N10','N11','B16']],['paarl','🍷 Paarl wine, cheese & chocolate (sister drives)',['T1','T8','T12','T4']],['west','West Coast: Fossil Park, Poetic License, Groote Post',['M4','T3','T2']]];
+function orderedCustom(){const pool=st.custom.map(id=>SBY[id]).filter(Boolean),out=[];let cur=HOME.ll;while(pool.length){let bi=0,bd=1e9;pool.forEach((s,i)=>{const d=kmBetween(cur,s.ll);if(d<bd){bd=d;bi=i}});const n=pool.splice(bi,1)[0];out.push(n);cur=n.ll}return out}
+function renderBuild(){
+  const o=orderedCustom();let km=0,cost=0,prev=HOME.ll;o.forEach(s=>{km+=kmBetween(prev,s.ll);cost+=stopCost(s)||0;prev=s.ll});if(o.length)km+=kmBetween(prev,HOME.ll);
+  const e=ev(km,120);
+  $('p-build').innerHTML=`<div class="lbl" style="margin-bottom:6px">Preset loops</div>${PRESETS.map(([k,l])=>`<button class="opt" style="width:100%;margin-bottom:6px" data-pre="${k}">${esc(l)}</button>`).join('')}
+  <div class="card" style="margin-top:8px"><div class="row"><b>Custom loop from home</b><button class="lnk" id="cclr">Clear</button></div>
+  <div class="grid3" style="margin:8px 0"><div class="stat">Est. loop<b>${km} km</b></div><div class="stat">Charging<b>${e.stops?e.stops+' DC '+R(e.cost):'Home only'}</b></div><div class="stat">Entry for 2<b>${R(cost)}</b></div></div>
+  ${o.length?o.map((s,i)=>`<div class="li"><span class="nm">${i+1}. ${esc(s.name)}</span><button class="lnk" data-cust="${s.id}" aria-label="Remove">✕</button></div>`).join(''):'<p class="xs mut">Pick a preset or add stops below. Stops are ordered nearest-first from home.</p>'}
+  <div class="grid2" style="margin-top:8px"><button class="btn p" id="cshow" ${o.length?'':'disabled'}>Show on map</button>${o.length?`<a class="btn g" style="text-align:center;text-decoration:none;display:flex;align-items:center;justify-content:center" href="${gmapsLoop(o.map(s=>s.ll))}" target="_blank" rel="noopener">Google Maps</a>`:'<button class="btn g" disabled>Google Maps</button>'}</div>
+  <p class="xs mut" style="margin:6px 0 0">Distance is a straight-line estimate × 1.25; Google Maps gives the real figure.</p></div>
+  <input id="bq" type="text" placeholder="Add any stop…" value="${esc(renderBuild.q||'')}"><div style="max-height:260px;overflow:auto;margin-top:6px">${S.filter(s=>!renderBuild.q||(s.name+' '+s.area).toLowerCase().includes(renderBuild.q.toLowerCase())).slice(0,25).map(s=>`<div class="li"><span class="nm sm">${esc(s.name)}</span><button class="lnk" data-cust="${s.id}">${st.custom.includes(s.id)?'Remove':'+ Add'}</button></div>`).join('')}</div>`;
+}
+function toggleCustom(id){const i=st.custom.indexOf(id);if(i>=0)st.custom.splice(i,1);else st.custom.push(id);toast(i>=0?'Removed from loop':'Added to custom loop');pushPlan();save();renderBuild();renderExplore();if(st.day==='CUSTOM')renderMap()}
+function showCustom(){const o=orderedCustom();if(!o.length)return;st.day='CUSTOM';save();renderAll();fit([HOME.ll,...o.map(s=>s.ll)],30)}
+$('p-build').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const D=b.dataset;
+  if(D.pre){st.custom=[...PRESETS.find(p=>p[0]===D.pre)[2]];pushPlan();save();showCustom();toast('Preset loaded')}else if(D.cust)toggleCustom(D.cust);else if(b.id==='cclr'){st.custom=[];if(st.day==='CUSTOM')st.day='ALL';pushPlan();save();renderAll()}else if(b.id==='cshow')showCustom()});
+$('p-build').addEventListener('input',e=>{if(e.target.id==='bq'){renderBuild.q=e.target.value;renderBuild();const i=$('bq');i.focus();i.setSelectionRange(i.value.length,i.value.length)}});
+
+// ===================== PREP TAB =====================
+function renderPrep(){
+  const n=KIT.filter(k=>st.kit[k[0]]).length;
+  $('p-prep').innerHTML=`<div class="card"><div class="row"><b>Booking & packing kit</b><span class="pill">${n}/${KIT.length}</span></div>
+  ${KIT.map(k=>`<label class="li" style="cursor:pointer"><input class="chk" type="checkbox" data-kit="${k[0]}" ${st.kit[k[0]]?'checked':''}><span class="nm" style="font-weight:600;${st.kit[k[0]]?'text-decoration:line-through;opacity:.55':''}">${esc(k[1])}</span>${k[2]?`<a class="lnk" href="${k[2]}" target="_blank" rel="noopener">Book</a>`:''}</label>`).join('')}</div>
+  <div class="card"><b>Share & back up</b>
+  ${TRIP&&fbReady()?'<button class="btn y" style="width:100%;margin-top:8px" id="tl">Copy trip link for Elrie</button>':''}
+  <button class="btn g" style="width:100%;margin-top:8px" id="wa">Copy WhatsApp progress report</button>
+  <button class="btn" style="width:100%;margin-top:6px" id="bk">Copy backup code</button>
+  <textarea id="bkin" rows="3" placeholder="Paste a backup code here to restore…" style="margin-top:6px"></textarea>
+  <button class="btn" style="width:100%;margin-top:6px" id="rs">Restore from pasted code</button>
+  <textarea id="out" rows="5" style="margin-top:6px;display:none" readonly></textarea>
+  <button class="btn r" style="width:100%;margin-top:10px" id="rst">Reset all progress (tap twice)</button>
+  ${db?`<p class="xs mut">Ticks, stars, dates, loops, the checklist and budget switches are shared live with everyone who opens your trip link. Map view, tab and filters stay per phone.</p>${hasLocalProgress()?'<button class="btn y" style="width:100%" id="imp">Add this phone’s earlier progress to the shared plan</button>':''}`:'<p class="xs mut">Live sync isn’t available in this view, so progress saves on this phone only. Open your trip link (it ends in #trip=…) to share it live.</p>'}</div>
+  <p class="xs mut">Prices: core days and most extras come from your earlier dossier; reel spots, flower farms and Chapman’s Peak were looked up on 7 Dec 2026. Prices marked ~ or “confirm” should be checked before you go.</p>`;
+}
+function copy(text){const o=$('out');o.value=text;o.style.display='block';(navigator.clipboard?navigator.clipboard.writeText(text):Promise.reject()).then(()=>toast('Copied'),()=>{o.select();toast('Select & copy the text below')})}
+let armed=0;
+$('p-prep').addEventListener('change',e=>{const k=e.target.dataset.kit;if(k){st.kit[k]=!st.kit[k];pushKit();save();renderPrep()}});
+$('p-prep').addEventListener('click',e=>{const id=e.target.id;
+  if(id==='wa'){const b=budget();const L=['⚡ *WC EV & Wild Card Atlas — Vredenburg*',`💰 ${R(b.total)} / R4,000 (WC R1,615 + days ${R(b.act)} + DC ${R(b.dc)} + extras ${R(b.extras)})`,`📍 Explored ${Object.keys(st.done).length}/${S.length}`,''];
+    DAYS.forEach(d=>{const a=Object.entries(st.planner).find(([,v])=>v===d.id);const dl=a?' ['+DATES.find(x=>x.date===a[0]).label+']':'';L.push(`${dayDone(d)?'✅':'⬜'} ${d.id}: ${d.title}${dl}`)});
+    const xs=Object.keys(st.star).map(i=>SBY[i]).filter(Boolean);if(xs.length){L.push('','★ Extras:');xs.forEach(s=>L.push('• '+s.name+' — '+(stopCost(s)==null?'price tbc':R(stopCost(s)))))}copy(L.join('\n'))}
+  if(id==='bk')copy(JSON.stringify(st));
+  if(id==='tl')copy(location.origin+location.pathname+'#trip='+TRIP);
+  if(id==='imp'){const od={...st.done},os={...st.star};st.done={...localSnap.done,...st.done};st.star={...localSnap.star,...st.star};st.planner={...localSnap.planner,...st.planner};st.custom=st.custom.length?st.custom:[...(localSnap.custom||[])];st.kit={...localSnap.kit,...st.kit};pushAll(od,os);save();renderAll();toast('Earlier progress added to the shared plan')}
+  if(id==='rs'){try{const od={...st.done},os={...st.star};const p=JSON.parse($('bkin').value);st={...JSON.parse(JSON.stringify(DEF)),...p,layers:{...DEF.layers,...(p.layers||{})}};pushAll(od,os);save();renderAll();toast('Backup restored')}catch(x){toast('That code didn’t work')}}
+  if(id==='rst'){if(!armed){armed=1;e.target.textContent='Tap again to confirm reset';setTimeout(()=>{armed=0;const b=$('rst');if(b)b.textContent='Reset all progress (tap twice)'},3500)}else{armed=0;const od={...st.done},os={...st.star};st=JSON.parse(JSON.stringify(DEF));pushAll(od,os);save();renderAll();syncSheet();toast('Progress reset')}}
+});
+
+// ===================== DRAWER =====================
+function nearestEv(ll){let b=null,bd=1e9;EV.filter(h=>h.st==='LIVE').forEach(h=>{const d=kmBetween(ll,h.ll);if(d<bd){bd=d;b=h}});return {h:b,km:bd}}
+function openStop(s){
+  const dw=$('drawer');dw.dataset.id=s.id;const c=st.done[s.id],n=nearestEv(s.ll),day=s.day?DAYS.find(d=>d.id===s.day):null;
+  const tiers=s.tiers?`<div class="dsec"><div class="lbl">Choose an option (2 adults)</div>${s.tiers.map((t,i)=>`<button class="tier ${(st.tiers[s.id]||0)===i?'on':''}" data-tier="${i}"><span>${esc(t.l)}<br><span class="xs mut">${esc(t.n)}</span></span><b class="mono" style="color:var(--gold)">${R(t.c)}</b></button>`).join('')}</div>`:'';
+  dw.innerHTML=`<div class="row"><div>${day?`<span class="tg" style="background:${day.color};color:#fff">${day.id} · core day</span>`:''}${s.isNew?'<span class="tg t-new">NEW · from your reels</span>':''}${s.wc?`<span class="tg t-wc">Wild Card −R${s.wc}</span>`:''}${s.layer!=='core'?priceTag(s):''}</div><button class="btn" style="min-height:40px;width:40px;padding:0" id="dx" aria-label="Close">✕</button></div>
+  <h2>${esc(s.name)}</h2><div class="mono xs mut">${esc(s.area)} · ~${kmBetween(HOME.ll,s.ll)} km from home</div>
+  ${n.h?`<button class="dsec" style="display:block;width:100%;text-align:left" data-hub="${n.h.id}">⚡ Nearest charger: <b>${esc(n.h.name)}</b> <span class="mono" style="color:var(--gold)">~${n.km} km</span></button>`:''}
+  <div class="dsec"><div class="lbl">Price</div><b>${esc(s.costLabel)}</b><div class="lbl" style="margin-top:8px;color:var(--sky)">Hours</div>${esc(s.hours)}</div>
+  ${tiers}
+  ${s.sister?`<div class="sis" style="font-size:13px">🚗 <b>For Elrie’s sister:</b> ${esc(s.sister)}</div>`:''}
+  <p class="sm" style="color:#d6dfdb">${esc(s.info)}</p>
+  ${s.tips&&s.tips.length?`<div class="dsec" style="background:rgba(224,180,84,.08)"><div class="lbl">Tips</div>${s.tips.map(t=>'• '+esc(t)).join('<br>')}</div>`:''}
+  <div class="grid2"><a class="btn g" style="display:flex;align-items:center;justify-content:center;text-decoration:none" href="${gmaps(s.ll)}" target="_blank" rel="noopener">Directions</a>
+  ${s.layer==='core'?`<button class="btn p" data-cust="${s.id}">${st.custom.includes(s.id)?'− Loop':'+ Custom loop'}</button>`:`<button class="btn ${st.star[s.id]?'y':''}" data-star="${s.id}">${st.star[s.id]?'★ In budget':'☆ Add to budget'}</button>`}</div>
+  <div class="acts">${s.phone?`<span class="sm mut" style="align-self:center">📞 ${esc(s.phone)}</span>`:''}${s.web?`<a class="lnk" href="${s.web}" target="_blank" rel="noopener">Website / book ↗</a>`:''}<a class="lnk" href="${gsat(s.ll)}" target="_blank" rel="noopener">Satellite view ↗</a>${s.layer!=='core'?`<button data-cust="${s.id}">${st.custom.includes(s.id)?'✓ In loop':'+ Loop'}</button>`:''}</div>
+  <div class="dsec" style="background:rgba(16,185,129,.08)"><div class="row"><b style="color:var(--ok)">Tick & remember</b><button class="btn ${c?'r':'g'}" style="min-height:36px" data-done="${s.id}">${c?'Unmark':'✓ Mark done'}</button></div>
+  ${c?`<div class="seg" style="margin:8px 0">${['✓','★','♥','🏁'].map(x=>`<button class="${(c.stamp||'✓')===x?'on':''}" data-stamp="${x}">${x}</button>`).join('')}</div>
+  <div class="grid2"><input type="date" data-f="date" value="${esc(c.date||'')}" aria-label="Date"><input type="number" inputmode="numeric" data-f="spent" placeholder="Actual R spent" value="${esc(c.spent||'')}"></div>
+  <textarea rows="2" data-f="note" placeholder="Memory note…" style="margin-top:6px">${esc(c.note||'')}</textarea>`:'<p class="xs mut" style="margin:6px 0 0">Stamps the pin and adds to your Wild Card value.</p>'}</div>`;
+  dw.classList.add('on');
+}
+function openEv(h){const dw=$('drawer');dw.dataset.id=h.id;
+  dw.innerHTML=`<div class="row"><span class="tg ${h.st==='LIVE'?'t-fit':'t-spl'}">⚡ ${h.st} · ${esc(h.kw)}</span><button class="btn" style="min-height:40px;width:40px;padding:0" id="dx" aria-label="Close">✕</button></div><h2>${esc(h.name)}</h2><div class="mono sm" style="color:var(--gold)">${esc(h.rl)} · ~${kmBetween(HOME.ll,h.ll)} km from home</div><p class="sm">${esc(h.note)}</p><a class="btn y" style="display:flex;align-items:center;justify-content:center;text-decoration:none" href="${gmaps(h.ll)}" target="_blank" rel="noopener">Navigate to charger</a>`;dw.classList.add('on')}
+$('drawer').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const D=b.dataset,id=$('drawer').dataset.id;
+  if(b.id==='dx'){$('drawer').classList.remove('on');return}
+  if(D.tier){st.tiers[id]=+D.tier;pushSettings();save();renderAll();openStop(SBY[id])}else if(D.star)toggleStar(D.star);else if(D.done)toggleDone(D.done);else if(D.cust){toggleCustom(D.cust);openStop(SBY[id])}else if(D.hub){const h=EBY[D.hub];flyTo(h.ll);openEv(h)}else if(D.stamp){st.done[id].stamp=D.stamp;pushDone(id);save();renderMap();openStop(SBY[id])}});
+$('drawer').addEventListener('change',e=>{const f=e.target.dataset.f,id=$('drawer').dataset.id;if(f&&st.done[id]){st.done[id][f]=e.target.value;pushDone(id);save()}});
+mapEl.addEventListener('click',e=>{if(!e.target.closest('.pin')&&moved<6){$('drawer').classList.remove('on');$('layers').classList.remove('on');sres.style.display='none'}});
+
+// ===================== BOOT =====================
+function renderAll(){renderTop();renderMap();renderPlan();renderDates();renderEv();renderExplore();renderBuild();renderPrep()}
+if(innerWidth<600&&st.sheet==='full')st.sheet='half';
+syncSheet();renderAll();syncState('connecting');startSync();testSat();setTimeout(()=>{try{paintTerrain()}catch(e){}},60);
+requestAnimationFrame(()=>{if(st.day!=='ALL'&&st.day!=='CUSTOM'){const d=DAYS.find(x=>x.id===st.day);const r=(d.id==='D3'&&st.fruit==='klondyke')?d.routeAlt:d.route;fit([HOME.ll,...r.map(resolve)],30)}else fitAll()});
+addEventListener('resize',applyView);
+}
+</script>
+</body>
+</html>
